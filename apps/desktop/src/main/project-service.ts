@@ -237,6 +237,36 @@ export async function removeRecent(target: string): Promise<RecentProject[]> {
   return list;
 }
 
+/** 在指定父目录下新建一个空项目目录并打开；目录必须不存在或为空 */
+export async function createProject(
+  name: string,
+  parent?: string
+): Promise<ApiResult<ProjectSnapshot>> {
+  const trimmed = name.trim();
+  if (!trimmed) return { ok: false, error: "项目名称不能为空" };
+  if (/[\\/:*?"<>|]/.test(trimmed) || trimmed === "." || trimmed === "..") {
+    return { ok: false, error: "项目名称不能包含 \\ / : * ? \" < > | 等字符" };
+  }
+  const base = parent?.trim() || app.getPath("documents");
+  const target = path.join(base, trimmed);
+  try {
+    let exists = false;
+    try {
+      const stat = await fs.stat(target);
+      if (!stat.isDirectory()) return { ok: false, error: "同名文件已存在，请换一个名称" };
+      exists = true;
+      const entries = await fs.readdir(target);
+      if (entries.length > 0) return { ok: false, error: "同名文件夹已存在且不为空，请换一个名称" };
+    } catch {
+      exists = false;
+    }
+    if (!exists) await fs.mkdir(target, { recursive: true });
+    return openProject(target);
+  } catch (error) {
+    return { ok: false, error: `新建项目失败：${(error as Error).message}` };
+  }
+}
+
 export async function openProject(target: string): Promise<ApiResult<ProjectSnapshot>> {
   try {
     const stat = await fs.stat(target);

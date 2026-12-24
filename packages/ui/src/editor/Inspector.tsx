@@ -7,6 +7,7 @@ import {
   groupNodes,
   nodeSize,
   sendToBack,
+  setEdgeLabelPlace,
   setEdgeWaypoints,
   setNodeShape,
   setNodeSize,
@@ -137,6 +138,31 @@ export function Inspector({
               )
             }
           />
+        </div>
+
+        <div className="field">
+          <div className="f-label">标签位置</div>
+          <div className="seg">
+            {[
+              { place: "middle" as const, label: "中间" },
+              { place: "start" as const, label: "起点" },
+              { place: "end" as const, label: "终点" }
+            ].map((option) => {
+              const current = selectedEdge.labelPlace ?? "middle";
+              return (
+                <button
+                  key={option.place}
+                  type="button"
+                  className={current === option.place ? "on" : ""}
+                  onClick={() =>
+                    onCommit((draft) => setEdgeLabelPlace(draft, selectedEdge.id, option.place))
+                  }
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="field">

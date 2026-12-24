@@ -16,6 +16,7 @@ export interface NewDocInput {
   kind: Kind;
   preset: Preset;
   templateId: string;
+  colorSchemeId?: string;
   contentTemplateId?: string;
 }
 
@@ -104,9 +105,12 @@ export function NewFileDialog({
     }
   };
 
+  const [step, setStep] = useState(0);
+  const steps = ["类型", "结构", "外观", "文件名"];
+
   return (
     <div className="overlay">
-      <div className="modal" role="dialog" aria-modal="true">
+      <div className="modal wizard" role="dialog" aria-modal="true">
         <div className="modal-head">
           <h2>新建文件</h2>
           <button type="button" className="close" onClick={onClose} aria-label="关闭">
@@ -114,96 +118,121 @@ export function NewFileDialog({
           </button>
         </div>
 
-        <div className="step-label">
-          <span className="step-num">1</span>选择类型
-        </div>
-        <div className="kind-grid">
-          {KIND_OPTIONS.map((option) => (
+        <div className="wizard-steps">
+          {steps.map((label, index) => (
             <button
-              key={option.preset}
+              key={label}
               type="button"
-              className={`kind ${option.preset === preset ? "on" : ""}`}
-              disabled={!option.enabled}
-              title={option.enabled ? option.desc : "后续开放"}
-              onClick={() => setPreset(option.preset)}
+              className={`wizard-step ${index === step ? "on" : ""} ${index < step ? "done" : ""}`}
+              onClick={() => setStep(index)}
             >
-              <DocThumb preset={option.preset} accent="var(--brand)" />
-              <span className="kind-name">{option.name}</span>
-              <span className="kind-desc">{option.desc}</span>
+              <span className="wizard-num">{index + 1}</span>
+              {label}
             </button>
           ))}
         </div>
 
-        <div className="step-label">
-          <span className="step-num">2</span>起步结构（可选）
-        </div>
-        <div className="starter-grid">
-          <button
-            type="button"
-            className={`starter ${starterId === "blank" ? "on" : ""}`}
-            onClick={() => setStarterId("blank")}
-          >
-            <svg viewBox="0 0 60 32">
-              <rect x="6" y="6" width="48" height="20" rx="3" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="3 3" opacity=".6" />
-            </svg>
-            空白画布
-          </button>
-          {starters.map((starter) => (
-            <button
-              key={starter.id}
-              type="button"
-              className={`starter ${starterId === starter.id ? "on" : ""}`}
-              onClick={() => setStarterId(starter.id)}
-            >
-              {flowThumb(
-                starter.id === "starter-layers"
-                  ? "architecture"
-                  : starter.id === "starter-deploy"
-                    ? "deploy"
-                    : "flowchart"
-              )}
-              {starter.name}
-            </button>
-          ))}
-        </div>
+        <div className="wizard-body">
+          {step === 0 ? (
+            <div className="kind-grid">
+              {KIND_OPTIONS.map((option) => (
+                <button
+                  key={option.preset}
+                  type="button"
+                  className={`kind ${option.preset === preset ? "on" : ""}`}
+                  disabled={!option.enabled}
+                  title={option.enabled ? option.desc : "后续开放"}
+                  onClick={() => setPreset(option.preset)}
+                >
+                  <DocThumb preset={option.preset} accent="var(--brand)" />
+                  <span className="kind-name">{option.name}</span>
+                  <span className="kind-desc">{option.desc}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
 
-        <div className="step-label">
-          <span className="step-num">3</span>外观模板
-        </div>
-        <div className="skin-grid">
-          {APPEARANCE_TEMPLATES.map((template) => (
-            <button
-              key={template.id}
-              type="button"
-              className={`tpl ${template.id === templateId ? "on" : ""}`}
-              onClick={() => setTemplateId(template.id)}
-            >
-              <div className="tpl-preview">
-                <TemplatePreview templateId={template.id} dark={dark} />
+          {step === 1 ? (
+            <div className="starter-grid">
+              <button
+                type="button"
+                className={`starter ${starterId === "blank" ? "on" : ""}`}
+                onClick={() => setStarterId("blank")}
+              >
+                <svg viewBox="0 0 60 32">
+                  <rect x="6" y="6" width="48" height="20" rx="3" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="3 3" opacity=".6" />
+                </svg>
+                空白画布
+              </button>
+              {starters.map((starter) => (
+                <button
+                  key={starter.id}
+                  type="button"
+                  className={`starter ${starterId === starter.id ? "on" : ""}`}
+                  onClick={() => setStarterId(starter.id)}
+                >
+                  {flowThumb(
+                    starter.id === "starter-layers"
+                      ? "architecture"
+                      : starter.id === "starter-deploy"
+                        ? "deploy"
+                        : "flowchart"
+                  )}
+                  {starter.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {step === 2 ? (
+            <div className="skin-grid">
+              {APPEARANCE_TEMPLATES.map((template) => (
+                <button
+                  key={template.id}
+                  type="button"
+                  className={`tpl ${template.id === templateId ? "on" : ""}`}
+                  onClick={() => setTemplateId(template.id)}
+                >
+                  <div className="tpl-preview">
+                    <TemplatePreview templateId={template.id} dark={dark} />
+                  </div>
+                  <div className="tpl-name">{template.name}</div>
+                  <div className="tpl-desc">{template.desc}</div>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {step === 3 ? (
+            <>
+              <div className="field-row">
+                <input
+                  className="name-input"
+                  value={title}
+                  autoFocus
+                  onChange={(event) => setTitle(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void submit();
+                  }}
+                />
+                <span className="ext">.draw.json</span>
               </div>
-              <div className="tpl-name">{template.name}</div>
-              <div className="tpl-desc">{template.desc}</div>
-            </button>
-          ))}
+              <div className="wizard-summary">
+                {KIND_OPTIONS.find((item) => item.preset === preset)?.name} ·{" "}
+                {starterId === "blank"
+                  ? "空白画布"
+                  : starters.find((item) => item.id === starterId)?.name} ·{" "}
+                {APPEARANCE_TEMPLATES.find((item) => item.id === templateId)?.name}
+              </div>
+            </>
+          ) : null}
         </div>
 
-        <div className="step-label">
-          <span className="step-num">4</span>文件名
-        </div>
-        <div className="field-row">
-          <input
-            className="name-input"
-            value={title}
-            autoFocus
-            onChange={(event) => setTitle(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void submit();
-            }}
-          />
-          <span className="ext">.draw.json</span>
-        </div>
-
-        {error ? <div className="error-banner" style={{ margin: "12px 0 0" }}>{error}</div> : null}
+        {error ? (
+          <div className="error-banner" style={{ margin: "0 0 10px" }}>
+            {error}
+          </div>
+        ) : null}
 
         <div className="modal-foot">
           <span className="hint">
@@ -213,14 +242,25 @@ export function NewFileDialog({
           <button type="button" className="btn" onClick={onClose}>
             取消
           </button>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busy || readOnly || !title.trim()}
-            onClick={() => void submit()}
-          >
-            创建并打开
-          </button>
+          {step > 0 ? (
+            <button type="button" className="btn" onClick={() => setStep(step - 1)}>
+              上一步
+            </button>
+          ) : null}
+          {step < steps.length - 1 ? (
+            <button type="button" className="btn primary" onClick={() => setStep(step + 1)}>
+              下一步
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy || readOnly || !title.trim()}
+              onClick={() => void submit()}
+            >
+              创建并打开
+            </button>
+          )}
         </div>
       </div>
     </div>

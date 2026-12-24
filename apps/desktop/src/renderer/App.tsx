@@ -7,7 +7,7 @@ import {
   type RecentProject,
   type Structure
 } from "@drawit/core";
-import { EditorView, ProjectView, type NewDocInput } from "@drawit/ui";
+import { NewProjectDialog, EditorView, ProjectView, type NewDocInput } from "@drawit/ui";
 import { IconFolder, IconMoon, IconPlus, IconSun } from "@drawit/ui";
 
 const EMPTY_STRUCTURE: Structure = { nodes: [], edges: [], groups: [] };
@@ -19,6 +19,8 @@ export function App(): JSX.Element {
   const [opened, setOpened] = useState<{ relPath: string; doc: DiagramDoc } | null>(null);
   const [missing, setMissing] = useState(false);
   const [newFileSignal, setNewFileSignal] = useState(0);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [defaultDir, setDefaultDir] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">(() =>
@@ -40,6 +42,7 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     void window.api.getRecent().then(setRecent);
+    void window.api.documentsDir().then(setDefaultDir).catch(() => setDefaultDir(""));
   }, []);
 
   useEffect(() => {
@@ -105,6 +108,20 @@ export function App(): JSX.Element {
     setRecent(await window.api.getRecent());
   }, [notify]);
 
+  const createProject = useCallback(
+    async (name: string, parent: string) => {
+      const result = await window.api.createProject(name, parent);
+      if (!result.ok || !result.data) throw new Error(result.error ?? "新建项目失败");
+      setSnapshot(result.data);
+      setFolderRel("");
+      setOpened(null);
+      setMissing(false);
+      setNewProjectOpen(false);
+      setRecent(await window.api.getRecent());
+    },
+    []
+  );
+
   const openDoc = useCallback(
     async (relPath: string) => {
       const result = await window.api.readDoc(relPath);
@@ -128,6 +145,7 @@ export function App(): JSX.Element {
         kind: input.kind,
         preset: input.preset,
         templateId: input.templateId,
+        colorSchemeId: input.colorSchemeId,
         contentTemplateId: input.contentTemplateId,
         structure: built.structure,
         positions: built.positions
@@ -210,11 +228,16 @@ export function App(): JSX.Element {
           key={opened.relPath}
           doc={opened.doc}
           projectName={snapshot.name}
+          projectPath={snapshot.root}
+          recent={recent}
           relPath={opened.relPath}
           dark={theme === "dark"}
           readOnly={readOnly}
           onBack={() => setOpened(null)}
           onToggleTheme={() => setTheme((value) => (value === "dark" ? "light" : "dark"))}
+          onSwitchProject={(path) => void openProjectPath(path)}
+          onOpenProject={() => void pickProject()}
+          onNewProject={() => setNewProjectOpen(true)}
           onNewFile={() => {
             setOpened(null);
             setNewFileSignal((value) => value + 1);
@@ -229,7 +252,10 @@ export function App(): JSX.Element {
           snapshot={snapshot}
           dark={theme === "dark"}
           folderRel={folderRel}
+          recent={recent}
           newFileSignal={newFileSignal}
+          onSwitchProject={(path) => void openProjectPath(path)}
+          onNewProject={() => setNewProjectOpen(true)}
           onNewFileConsumed={() => setNewFileSignal(0)}
           onSelectFolder={setFolderRel}
           onOpenDoc={(relPath) => void openDoc(relPath)}
@@ -279,15 +305,26 @@ export function App(): JSX.Element {
               <p className="welcome-sub">
                 打开一个普通文件夹作为项目。每张图都是一个可读的 JSON 文件，能用 Git 管、能放网盘、也能被外部编辑器打开。
               </p>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={busy}
-                onClick={() => void pickProject()}
-              >
-                <IconFolder />
-                打开文件夹
-              </button>
+              <div className="welcome-actions">
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={busy}
+                  onClick={() => void pickProject()}
+                >
+                  <IconFolder />
+                  打开文件夹
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => setNewProjectOpen(true)}
+                >
+                  <IconPlus />
+                  新建项目
+                </button>
+              </div>
 
               <div className="recent-title">最近项目</div>
               {recent.length === 0 ? (
@@ -334,6 +371,17 @@ export function App(): JSX.Element {
         </div>
       )}
       {toast ? <div className={`toast ${toast.error ? "error" : ""}`}>{toast.text}</div> : null}
+      {newProjectOpen ? (
+        <NewProjectDialog
+          defaultParent={defaultDir}
+          onPickParent={async () => {
+            const result = await window.api.pickDirectory(defaultDir || undefined);
+            return result.ok ? result.data ?? null : null;
+          }}
+          onCreate={createProject}
+          onClose={() => setNewProjectOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

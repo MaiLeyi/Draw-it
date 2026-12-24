@@ -6,6 +6,7 @@ import {
   type DocNode,
   type FolderNode,
   type ProjectSnapshot,
+  type RecentProject,
   type TreeNode
 } from "@drawit/core";
 import {
@@ -20,6 +21,7 @@ import {
 } from "../icons";
 import { DocThumb } from "./DocThumb";
 import { NewFileDialog, type NewDocInput } from "./NewFileDialog";
+import { ProjectSwitcher } from "./ProjectSwitcher";
 import { ConfirmDialog, PromptDialog } from "./dialogs";
 
 export interface ProjectViewProps {
@@ -38,6 +40,9 @@ export interface ProjectViewProps {
   onDelete: (relPath: string) => Promise<void>;
   onReveal: (relPath: string) => void;
   onOpenProject: () => void;
+  recent?: RecentProject[];
+  onSwitchProject?: (path: string) => void;
+  onNewProject?: () => void;
 }
 
 function findFolder(node: TreeNode, relPath: string): FolderNode | null {
@@ -135,9 +140,31 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
     };
   }, [menu]);
 
+  const quickCreate = async () => {
+    if (readOnly) return;
+    const titles = new Set(props.snapshot.docs.map((item) => item.title));
+    let title = "未命名流程图";
+    let index = 2;
+    while (titles.has(title)) {
+      title = `未命名流程图 ${index}`;
+      index += 1;
+    }
+    try {
+      await props.onCreateDoc({
+        title,
+        kind: "generic",
+        preset: "flowchart",
+        templateId: "default",
+        colorSchemeId: "default"
+      });
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
   useEffect(() => {
     if (props.newFileSignal && props.newFileSignal > 0) {
-      if (!readOnly) setNewFileFolder(folderRel);
+      if (!readOnly) void quickCreate();
       props.onNewFileConsumed?.();
     }
     // 由外部信号驱动，只响应信号变化
@@ -259,19 +286,17 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark">
-            <svg viewBox="0 0 18 18">
-              <path d="M3 14V6l6-3 6 3v8" />
-              <path d="M7 14v-4h4v4" />
-            </svg>
-          </span>
-          <span className="brand-name">DrawIt</span>
-        </div>
+        <ProjectSwitcher
+          name={snapshot.name}
+          path={snapshot.root}
+          recent={props.recent ?? []}
+          onSwitch={(target) => props.onSwitchProject?.(target)}
+          onOpenOther={props.onOpenProject}
+          onNew={() => props.onNewProject?.()}
+        />
 
         <div className="project-name">
-          {snapshot.name}
-          <span className="path">/ {folderRel || "全部"}</span>
+          {folderRel || "全部"}
           {readOnly ? <span className="readonly-chip">只读</span> : null}
         </div>
 
@@ -284,23 +309,31 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
               <IconList />
             </button>
           </div>
-          <button type="button" className="btn" onClick={props.onOpenProject}>
-            切换项目
-          </button>
           <button type="button" className="btn" onClick={onToggleTheme}>
             {dark ? <IconSun /> : <IconMoon />}
             {dark ? "浅色" : "深色"}
           </button>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={readOnly}
-            title={readOnly ? "当前项目不可写" : "新建文件"}
-            onClick={() => setNewFileFolder(folderRel)}
-          >
-            <IconPlus />
-            新建文件
-          </button>
+          <div className="split">
+            <button
+              type="button"
+              className="btn primary split-main"
+              disabled={readOnly}
+              title={readOnly ? "当前项目不可写" : "立即新建空白流程图"}
+              onClick={() => void quickCreate()}
+            >
+              <IconPlus />
+              新建文件
+            </button>
+            <button
+              type="button"
+              className="btn primary split-caret"
+              disabled={readOnly}
+              title="从模板新建"
+              onClick={() => setNewFileFolder(folderRel)}
+            >
+              ▾
+            </button>
+          </div>
         </div>
       </header>
 
@@ -337,10 +370,18 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
                   type="button"
                   className="btn primary"
                   disabled={readOnly}
-                  onClick={() => setNewFileFolder(folderRel)}
+                  onClick={() => void quickCreate()}
                 >
                   <IconPlus />
                   新建文件
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={readOnly}
+                  onClick={() => setNewFileFolder(folderRel)}
+                >
+                  从模板新建…
                 </button>
               </div>
             ) : (
@@ -350,7 +391,7 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
                   type="button"
                   className="card new"
                   disabled={readOnly}
-                  onClick={() => setNewFileFolder(folderRel)}
+                  onClick={() => void quickCreate()}
                 >
                   <IconPlus />
                   <span>新建文件</span>

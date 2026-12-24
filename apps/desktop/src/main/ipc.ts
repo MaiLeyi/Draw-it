@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import type {
   CreateDocRequest,
   ExportPngRequest,
@@ -31,6 +31,31 @@ export function registerIpc(): void {
     }
     return service.openProject(result.filePaths[0]);
   });
+
+  ipcMain.handle("app:documents", () => app.getPath("documents"));
+
+  ipcMain.handle("app:pick-directory", async (_event, defaultPath?: string) => {
+    const win = BrowserWindow.getFocusedWindow();
+    const options = {
+      title: "选择项目存放位置",
+      buttonLabel: "选择",
+      defaultPath,
+      properties: ["openDirectory", "createDirectory"] as Array<
+        "openDirectory" | "createDirectory"
+      >
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) {
+      return { ok: false, error: "cancelled" };
+    }
+    return { ok: true, data: result.filePaths[0] };
+  });
+
+  ipcMain.handle("project:create", (_event, name: string, parent?: string) =>
+    service.createProject(name, parent)
+  );
 
   ipcMain.handle("project:open", (_event, target: string) => service.openProject(target));
   ipcMain.handle("project:recent", () => service.getRecent());

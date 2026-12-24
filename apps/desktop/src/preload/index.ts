@@ -16,6 +16,11 @@ const api: DrawItApi = {
   ping: () => ipcRenderer.invoke("app:ping"),
   getPlatform: () => ipcRenderer.invoke("app:platform"),
   pickProject: () => ipcRenderer.invoke("project:pick"),
+  createProject: (name: string, parent?: string) =>
+    ipcRenderer.invoke("project:create", name, parent),
+  documentsDir: () => ipcRenderer.invoke("app:documents"),
+  pickDirectory: (defaultPath?: string) =>
+    ipcRenderer.invoke("app:pick-directory", defaultPath),
   openProject: (target: string) =>
     ipcRenderer.invoke("project:open", target) as Promise<ApiResult<ProjectSnapshot>>,
   getRecent: () => ipcRenderer.invoke("project:recent") as Promise<RecentProject[]>,

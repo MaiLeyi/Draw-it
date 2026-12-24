@@ -7,13 +7,15 @@ import {
   setNodeText,
   type ShapeType
 } from "@drawit/core";
+import type { CSSProperties } from "react";
 import type { FlowNode } from "./types";
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
 function NodeViewInner({ id, data, selected }: NodeProps<FlowNode>): JSX.Element {
-  const { node } = data;
+  const { node, colors } = data;
   const [editing, setEditing] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const [draft, setDraft] = useState(node.text);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const shape = (node.type as ShapeType) ?? "rect";
@@ -69,11 +71,22 @@ function NodeViewInner({ id, data, selected }: NodeProps<FlowNode>): JSX.Element
   };
 
   const classes = ["dnode", `dnode-${shape}`, selected ? "is-selected" : ""].filter(Boolean).join(" ");
+  const style = {
+    "--node-bg": colors.fill,
+    "--node-border": colors.stroke,
+    "--node-text": colors.text,
+    background: shape === "text" || shape === "decision" ? undefined : colors.fill,
+    borderColor: colors.stroke,
+    color: colors.text
+  } as CSSProperties;
 
   return (
     <div
       className={classes}
       data-node-id={id}
+      style={style}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
       onDoubleClick={(event) => {
         event.stopPropagation();
         beginEdit();
@@ -89,6 +102,38 @@ function NodeViewInner({ id, data, selected }: NodeProps<FlowNode>): JSX.Element
             vectorEffect="non-scaling-stroke"
           />
         </svg>
+      ) : null}
+
+      {shape === "server" || shape === "container" || shape === "database" || shape === "gateway" ? (
+        <span className={`dnode-badge dnode-badge-${shape}`} aria-hidden>
+          {shape === "server" ? (
+            <svg viewBox="0 0 16 16">
+              <rect x="2.5" y="3" width="11" height="4" rx="1" />
+              <rect x="2.5" y="9" width="11" height="4" rx="1" />
+              <path d="M4.5 5h.01M4.5 11h.01" />
+            </svg>
+          ) : null}
+          {shape === "container" ? (
+            <svg viewBox="0 0 16 16">
+              <rect x="2.5" y="3.5" width="11" height="4" rx="1" />
+              <rect x="2.5" y="8.5" width="11" height="4" rx="1" />
+              <path d="M8 3.5v9" />
+            </svg>
+          ) : null}
+          {shape === "database" ? (
+            <svg viewBox="0 0 16 16">
+              <ellipse cx="8" cy="4.5" rx="5" ry="2" />
+              <path d="M3 4.5v7c0 1.1 2.2 2 5 2s5-.9 5-2v-7" />
+              <path d="M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" />
+            </svg>
+          ) : null}
+          {shape === "gateway" ? (
+            <svg viewBox="0 0 16 16">
+              <rect x="2.5" y="6" width="11" height="4" rx="2" />
+              <path d="M5 8h6M9 6l2 2-2 2" />
+            </svg>
+          ) : null}
+        </span>
       ) : null}
 
       {editing ? (
@@ -113,7 +158,7 @@ function NodeViewInner({ id, data, selected }: NodeProps<FlowNode>): JSX.Element
         </span>
       )}
 
-      {selected
+      {selected || hovered
         ? SIDES.map((side) => (
             <span
               key={side}

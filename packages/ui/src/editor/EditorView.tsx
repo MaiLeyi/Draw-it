@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  COLOR_SCHEMES,
   DocSession,
   groupNodes,
   moveNodes,
   nodeSize,
+  setColorScheme,
+  setNodeColorScheme,
+  schemeColors,
   ungroup,
-  type DiagramDoc
+  type DiagramDoc,
+  type RecentProject
 } from "@drawit/core";
 import { runLayout } from "@drawit/layout";
 import {
@@ -30,6 +35,7 @@ import {
 } from "../icons";
 import { Palette } from "./Palette";
 import { Inspector } from "./Inspector";
+import { ProjectSwitcher } from "../project/ProjectSwitcher";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 type Tool = "select" | "edge" | "text";
@@ -37,11 +43,16 @@ type Tool = "select" | "edge" | "text";
 export interface EditorViewProps {
   doc: DiagramDoc;
   projectName: string;
+  projectPath?: string;
+  recent?: RecentProject[];
   relPath: string;
   dark: boolean;
   readOnly: boolean;
   onBack: () => void;
   onToggleTheme: () => void;
+  onSwitchProject?: (path: string) => void;
+  onOpenProject?: () => void;
+  onNewProject?: () => void;
   onNewFile: () => void;
   onSave: (doc: DiagramDoc) => Promise<void>;
   onThumbnail?: (svg: string) => void;
@@ -61,6 +72,8 @@ export function EditorView(props: EditorViewProps): JSX.Element {
   const [layoutBusy, setLayoutBusy] = useState(false);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [beautifyOpen, setBeautifyOpen] = useState(false);
+  const [beautifyScope, setBeautifyScope] = useState<"all" | "selection">("all");
   const [exportScope, setExportScope] = useState<"all" | "selection">("all");
   const [exportTransparent, setExportTransparent] = useState(false);
   const savingRef = useRef(false);
@@ -133,30 +146,58 @@ export function EditorView(props: EditorViewProps): JSX.Element {
     [readOnly, session]
   );
 
-  const doLayout = useCallback(async () => {
-    if (layoutBusy || readOnly) return;
-    setLayoutBusy(true);
-    try {
-      const result = await runLayout({
-        nodes: doc.structure.nodes.map((node) => ({ id: node.id, ...nodeSize(node) })),
-        edges: doc.structure.edges.map((edge) => ({ from: edge.from.node, to: edge.to.node })),
-        pinned: doc.layout.pinned,
-        positions: doc.layout.positions
-      });
-      session.commit((draft) => {
-        for (const [id, position] of Object.entries(result.positions)) {
-          if (draft.layout.pinned.includes(id)) continue;
-          draft.layout.positions[id] = { x: Math.round(position.x), y: Math.round(position.y) };
-        }
-        draft.layout.algorithm = "layered";
-      });
-      canvasRef.current?.fitView();
-    } catch (caught) {
-      notify(`自动布局失败：${(caught as Error).message}`, true);
-    } finally {
-      setLayoutBusy(false);
-    }
-  }, [doc, layoutBusy, notify, readOnly, session]);
+  const doLayout = useCallback(
+    async (force = false) => {
+      if (layoutBusy || readOnly) return;
+      setLayoutBusy(true);
+      try {
+        const result = await runLayout({
+          nodes: doc.structure.nodes.map((node) => ({ id: node.id, ...nodeSize(node) })),
+          edges: doc.structure.edges.map((edge) => ({ from: edge.from.node, to: edge.to.node })),
+          pinned: force ? [] : doc.layout.pinned,
+          positions: doc.layout.positions
+        });
+        session.commit((draft) => {
+          for (const [id, position] of Object.entries(result.positions)) {
+            if (!force && draft.layout.pinned.includes(id)) continue;
+            draft.layout.positions[id] = { x: Math.round(position.x), y: Math.round(position.y) };
+          }
+          draft.layout.algorithm = "layered";
+        });
+        canvasRef.current?.fitView();
+        const pinnedCount = force ? 0 : doc.layout.pinned.length;
+        notify(
+          `已自动布局 ${doc.structure.nodes.length} 个节点${
+            pinnedCount > 0 ? `，${pinnedCount} 个手动固定的节点保持原位` : ""
+          }${result.fallback ? "（简化布局）" : ""}`
+        );
+      } catch (caught) {
+        notify(`自动布局失败：${(caught as Error).message}`, true);
+      } finally {
+        setLayoutBusy(false);
+      }
+    },
+    [doc, layoutBusy, notify, readOnly, session]
+  );
+
+  const applyScheme = useCallback(
+    (schemeId: string, followDoc = false) => {
+      if (readOnly) return;
+      const useSelection = beautifyScope === "selection" && selection.nodes.length > 0;
+      if (useSelection) {
+        commit((draft) =>
+          setNodeColorScheme(draft, selection.nodes, followDoc ? null : schemeId)
+        );
+      } else {
+        commit((draft) => setColorScheme(draft, schemeId));
+      }
+      const name = followDoc
+        ? "跟随整图"
+        : COLOR_SCHEMES.find((scheme) => scheme.id === schemeId)?.name ?? schemeId;
+      notify(`已应用配色：${name}`);
+    },
+    [beautifyScope, commit, notify, readOnly, selection.nodes]
+  );
 
   const doExport = useCallback(
     async (scope: "all" | "selection" = "all", transparent = false) => {
@@ -287,6 +328,10 @@ export function EditorView(props: EditorViewProps): JSX.Element {
         return;
       }
       if (event.key === "Escape") {
+        if (beautifyOpen) {
+          setBeautifyOpen(false);
+          return;
+        }
         if (exportOpen) {
           setExportOpen(false);
           return;
@@ -366,20 +411,18 @@ export function EditorView(props: EditorViewProps): JSX.Element {
         >
           <IconBack />
         </button>
-        <div className="brand" style={{ marginLeft: 2 }}>
-          <span className="brand-mark">
-            <svg viewBox="0 0 18 18">
-              <path d="M3 14V6l6-3 6 3v8" />
-              <path d="M7 14v-4h4v4" />
-            </svg>
-          </span>
-          <span className="brand-name">DrawIt</span>
-        </div>
+        <ProjectSwitcher
+          name={props.projectName}
+          path={props.projectPath}
+          recent={props.recent ?? []}
+          onSwitch={(target) => props.onSwitchProject?.(target)}
+          onOpenOther={() => props.onOpenProject?.()}
+          onNew={() => props.onNewProject?.()}
+        />
 
         <div className="doctitle">
           <span>{doc.title}</span>
           {dirty ? <span className="dirty" title="有未保存的修改" /> : null}
-          <span className="muted">· {props.projectName}</span>
           {saveLabel ? (
             <span className={`save-state ${saveState === "error" ? "error" : ""}`}>{saveLabel}</span>
           ) : null}
@@ -435,9 +478,9 @@ export function EditorView(props: EditorViewProps): JSX.Element {
           <button
             type="button"
             className="btn"
-            title="自动布局（Cmd/Ctrl+Shift+L）"
+            title="自动布局（Cmd/Ctrl+Shift+L；按住 Option 忽略手动固定）"
             disabled={layoutBusy || readOnly}
-            onClick={() => void doLayout()}
+            onClick={(event) => void doLayout(event.altKey)}
           >
             <IconLayout />
             {layoutBusy ? "布局中…" : "自动布局"}
@@ -446,6 +489,70 @@ export function EditorView(props: EditorViewProps): JSX.Element {
             {dark ? <IconSun /> : <IconMoon />}
             {dark ? "浅色" : "深色"}
           </button>
+          <div className="export-wrap">
+            <button
+              type="button"
+              className="btn"
+              disabled={readOnly}
+              onClick={() => setBeautifyOpen((value) => !value)}
+            >
+              美化
+            </button>
+            {beautifyOpen ? (
+              <div className="export-pop beautify-pop">
+                <div className="beautify-scope">
+                  <button
+                    type="button"
+                    className={`seg ${beautifyScope === "all" ? "on" : ""}`}
+                    onClick={() => setBeautifyScope("all")}
+                  >
+                    整图
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg ${beautifyScope === "selection" ? "on" : ""}`}
+                    onClick={() => setBeautifyScope("selection")}
+                  >
+                    选中 {selection.nodes.length > 0 ? selection.nodes.length : ""}
+                  </button>
+                </div>
+                <div className="scheme-grid">
+                  {COLOR_SCHEMES.map((scheme) => {
+                    const colors = schemeColors(scheme.id, dark);
+                    const usingSelection =
+                      beautifyScope === "selection" && selection.nodes.length > 0;
+                    const active = !usingSelection && doc.colorSchemeId === scheme.id;
+                    return (
+                      <button
+                        key={scheme.id}
+                        type="button"
+                        className={`scheme ${active ? "on" : ""}`}
+                        title={scheme.name}
+                        onClick={() => applyScheme(scheme.id)}
+                      >
+                        <svg viewBox="0 0 88 44">
+                          <rect x="3" y="5" width="32" height="13" rx="4" fill={colors.fill} stroke={colors.stroke} />
+                          <rect x="52" y="26" width="32" height="13" rx="4" fill={colors.fill} stroke={colors.stroke} />
+                          <path d="M35 11.5H52V32" fill="none" stroke={colors.line} strokeWidth="1.4" />
+                          <polygon points="44,22 49,27 44,32 39,27" fill={colors.fill} stroke={colors.stroke} />
+                        </svg>
+                        <span>{scheme.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {beautifyScope === "selection" && selection.nodes.length > 0 ? (
+                  <button
+                    type="button"
+                    className="btn small"
+                    onClick={() => applyScheme(doc.colorSchemeId ?? "default", true)}
+                  >
+                    恢复跟随整图
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
           <div className="export-wrap">
             <button
               type="button"
@@ -526,6 +633,7 @@ export function EditorView(props: EditorViewProps): JSX.Element {
           doc={doc}
           tool={tool}
           zoomKey={ZOOM_KEY}
+          dark={dark}
           style={templateStyle(doc.templateId, dark)}
           onCommit={commit}
           onViewportChange={(viewport) => {

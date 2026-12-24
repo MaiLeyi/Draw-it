@@ -138,6 +138,45 @@ export function setEdgeWaypoints(draft: DiagramDoc, id: string, waypoints: Point
   edge.waypoints = waypoints.map((point) => ({ x: point.x, y: point.y }));
 }
 
+/** 设置连线标签相对路由中点的偏移；传 null 恢复自动位置 */
+export function setEdgeLabelOffset(draft: DiagramDoc, id: string, offset: Point | null): void {
+  const edge = draft.structure.edges.find((e) => e.id === id);
+  if (!edge) return;
+  if (offset) edge.labelOffset = { x: offset.x, y: offset.y };
+  else delete edge.labelOffset;
+}
+
+/** 设置连线标签位置：中点 / 起点侧 / 终点侧 */
+export function setEdgeLabelPlace(
+  draft: DiagramDoc,
+  id: string,
+  place: "middle" | "start" | "end"
+): void {
+  const edge = draft.structure.edges.find((e) => e.id === id);
+  if (!edge) return;
+  if (place === "middle") delete edge.labelPlace;
+  else edge.labelPlace = place;
+  delete edge.labelOffset;
+}
+
+/** 设置整图配色方案 */
+export function setColorScheme(draft: DiagramDoc, schemeId: string): void {
+  draft.colorSchemeId = schemeId;
+}
+
+/** 设置选中节点的配色覆盖；传 null 表示跟随整图 */
+export function setNodeColorScheme(
+  draft: DiagramDoc,
+  nodeIds: string[],
+  schemeId: string | null
+): void {
+  for (const node of draft.structure.nodes) {
+    if (!nodeIds.includes(node.id)) continue;
+    if (schemeId) node.colorSchemeId = schemeId;
+    else delete node.colorSchemeId;
+  }
+}
+
 export function setTemplate(draft: DiagramDoc, templateId: string): void {
   draft.templateId = templateId;
 }

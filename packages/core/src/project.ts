@@ -81,6 +81,9 @@ export interface DrawItApi {
   ping(): Promise<string>;
   getPlatform(): Promise<"darwin" | "win32" | "linux">;
   pickProject(): Promise<ApiResult<ProjectSnapshot>>;
+  createProject(name: string, parent?: string): Promise<ApiResult<ProjectSnapshot>>;
+  documentsDir(): Promise<string>;
+  pickDirectory(defaultPath?: string): Promise<ApiResult<string>>;
   openProject(path: string): Promise<ApiResult<ProjectSnapshot>>;
   getRecent(): Promise<RecentProject[]>;
   removeRecent(path: string): Promise<RecentProject[]>;

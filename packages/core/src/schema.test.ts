@@ -62,6 +62,14 @@ describe("文档校验", () => {
     }
   });
 
+  it("连线标签位置三档写盘后仍然保留", () => {
+    const doc = sampleDoc();
+    doc.structure.edges[0].labelPlace = "end";
+    const result = parseDocText(serializeDoc(doc));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.doc.structure.edges[0].labelPlace).toBe("end");
+  });
+
   it("序列化后可再次解析且结构等价", () => {
     const doc = sampleDoc();
     const text = serializeDoc(doc);

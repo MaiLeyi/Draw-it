@@ -34,6 +34,8 @@ export interface DiagramNode {
   type: string;
   text: string;
   size?: NodeSize;
+  /** 单节点配色覆盖（缺省跟随文档） */
+  colorSchemeId?: string;
   data?: Record<string, unknown>;
 }
 
@@ -55,6 +57,10 @@ export interface DiagramEdge {
   dashed?: boolean;
   /** 是否绘制箭头，缺省为 true */
   arrow?: boolean;
+  /** 标签相对路由中点的偏移，用于用户拖动标签 */
+  labelOffset?: Point;
+  /** 标签位置：中点（默认）/ 靠近起点 / 靠近终点 */
+  labelPlace?: "middle" | "start" | "end";
 }
 
 export interface Group {
@@ -88,6 +94,8 @@ export interface DiagramDoc {
   kind: Kind;
   preset: Preset;
   templateId: string;
+  /** 整图配色方案 id，缺省 default */
+  colorSchemeId?: string;
   contentTemplateId?: string;
   createdAt: string;
   updatedAt: string;
@@ -97,7 +105,17 @@ export interface DiagramDoc {
   meta?: Record<string, unknown>;
 }
 
-export const SHAPES = ["rect", "round", "decision", "pill", "text"] as const;
+export const SHAPES = [
+  "rect",
+  "round",
+  "decision",
+  "pill",
+  "text",
+  "server",
+  "container",
+  "database",
+  "gateway"
+] as const;
 export type ShapeType = (typeof SHAPES)[number];
 
 export const SHAPE_LABELS: Record<ShapeType, string> = {
@@ -105,7 +123,11 @@ export const SHAPE_LABELS: Record<ShapeType, string> = {
   round: "圆角",
   decision: "判断",
   pill: "起止",
-  text: "文本"
+  text: "文本",
+  server: "服务器",
+  container: "容器",
+  database: "数据库",
+  gateway: "网关"
 };
 
 export const DEFAULT_SIZE: Record<ShapeType, NodeSize> = {
@@ -113,7 +135,11 @@ export const DEFAULT_SIZE: Record<ShapeType, NodeSize> = {
   round: { w: 140, h: 52 },
   decision: { w: 110, h: 110 },
   pill: { w: 100, h: 44 },
-  text: { w: 120, h: 32 }
+  text: { w: 120, h: 32 },
+  server: { w: 132, h: 92 },
+  container: { w: 132, h: 88 },
+  database: { w: 120, h: 96 },
+  gateway: { w: 132, h: 72 }
 };
 
 export const SIZE_LIMITS = { minW: 60, maxW: 600, minH: 32, maxH: 600 };
@@ -161,6 +187,7 @@ export interface CreateDocInput {
   kind?: Kind;
   preset?: Preset;
   templateId?: string;
+  colorSchemeId?: string;
   contentTemplateId?: string;
   structure?: Structure;
   positions?: Record<string, Point>;
@@ -176,6 +203,7 @@ export function createDoc(input: CreateDocInput): DiagramDoc {
     kind: input.kind ?? "generic",
     preset: input.preset ?? "flowchart",
     templateId: input.templateId ?? "default",
+    colorSchemeId: input.colorSchemeId ?? "default",
     ...(input.contentTemplateId ? { contentTemplateId: input.contentTemplateId } : {}),
     createdAt: now,
     updatedAt: now,

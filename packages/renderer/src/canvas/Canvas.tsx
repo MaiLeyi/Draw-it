@@ -29,8 +29,11 @@ import {
   duplicateNodes,
   moveNodes,
   nodeSize,
+  schemeColors,
+  setEdgeLabelPlace,
   setEdgeWaypoints,
   setNodeSize,
+  SHAPE_LABELS,
   snap,
   uid,
   updateEdge,
@@ -46,6 +49,7 @@ import {
 } from "@drawit/core";
 import { EdgeLayer, type ConnectingState } from "./EdgeLayer";
 import { NodeView } from "./NodeView";
+import { SelectionToolbar } from "./SelectionToolbar";
 import { nearestSide } from "../geometry";
 import { snapPosition, type SnapGuides } from "./snapping";
 import type { DNodeData, FlowNode, Selection } from "./types";
@@ -54,6 +58,7 @@ export interface CanvasProps {
   doc: DiagramDoc;
   tool: "select" | "edge" | "text";
   zoomKey: string;
+  dark: boolean;
   style?: React.CSSProperties;
   onCommit: (recipe: DocRecipe, options?: CommitOptions) => void;
   onViewportChange: (viewport: Viewport) => void;
@@ -94,17 +99,107 @@ function rectOfNode(node: FlowNode) {
   };
 }
 
+const QUICK_SHAPES: ShapeType[] = [
+  "rect",
+  "round",
+  "decision",
+  "pill",
+  "text",
+  "server",
+  "container",
+  "database",
+  "gateway"
+];
+
+function ShapeIcon({ type }: { type: ShapeType }): JSX.Element {
+  if (type === "decision") {
+    return (
+      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <path d="M15 2.5 27.5 11 15 19.5 2.5 11Z" />
+      </svg>
+    );
+  }
+  if (type === "pill") {
+    return (
+      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <rect x="3" y="5.5" width="24" height="11" rx="5.5" />
+      </svg>
+    );
+  }
+  if (type === "text") {
+    return (
+      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <path d="M6 6h18M6 11h14M6 16h9" />
+      </svg>
+    );
+  }
+  if (type === "server") {
+    return (
+      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <rect x="6" y="3" width="18" height="7" rx="1.5" />
+        <rect x="6" y="12" width="18" height="7" rx="1.5" />
+        <path d="M9 6.5h.01M9 15.5h.01" />
+      </svg>
+    );
+  }
+  if (type === "container") {
+    return (
+      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <rect x="4" y="4" width="22" height="6" rx="1.5" />
+        <rect x="4" y="12" width="22" height="6" rx="1.5" />
+        <path d="M15 4v14" />
+      </svg>
+    );
+  }
+  if (type === "database") {
+    return (
+      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <ellipse cx="15" cy="6" rx="9" ry="3" />
+        <path d="M6 6v10c0 1.7 4 3 9 3s9-1.3 9-3V6" />
+        <path d="M6 11c0 1.7 4 3 9 3s9-1.3 9-3" />
+      </svg>
+    );
+  }
+  if (type === "gateway") {
+    return (
+      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <rect x="4" y="7" width="22" height="8" rx="4" />
+        <path d="M10 11h10M17 8l3 3-3 3" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <rect
+        x={type === "round" ? 3 : 4}
+        y={type === "round" ? 4.5 : 5}
+        width={type === "round" ? 24 : 22}
+        height={type === "round" ? 13 : 12}
+        rx={type === "round" ? 4 : 1.5}
+      />
+    </svg>
+  );
+}
+
 interface CanvasInnerProps extends CanvasProps {
   innerRef: React.Ref<CanvasHandle>;
 }
 
 function CanvasInner(props: CanvasInnerProps): JSX.Element {
-  const { doc, tool, zoomKey, innerRef } = props;
+  const { doc, tool, zoomKey, dark, innerRef } = props;
   const rf = useReactFlow<FlowNode>();
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
+  const [connectTargetId, setConnectTargetId] = useState<string | null>(null);
   const [guides, setGuides] = useState<SnapGuides>({ x: [], y: [], spacing: [] });
+  const [livePositions, setLivePositions] = useState<Record<string, Point> | null>(null);
+  const [quickAdd, setQuickAdd] = useState<{
+    screen: Point;
+    flow: Point;
+    from: string;
+    side: PortSide;
+  } | null>(null);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [labelEditor, setLabelEditor] = useState<{
     edgeId: string;
@@ -144,23 +239,44 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
           y: nativeEvent.clientY
         });
         setConnecting((current) => (current ? { ...current, point } : current));
+        const element = document
+          .elementFromPoint(nativeEvent.clientX, nativeEvent.clientY)
+          ?.closest(".react-flow__node") as HTMLElement | null;
+        const hovered = element?.dataset.id;
+        setConnectTargetId(hovered && hovered !== nodeId ? hovered : null);
       };
 
+      const startScreen = { x: event.clientX, y: event.clientY };
       const up = (nativeEvent: PointerEvent) => {
         cleanup();
+        setConnectTargetId(null);
         const element = document
           .elementFromPoint(nativeEvent.clientX, nativeEvent.clientY)
           ?.closest(".react-flow__node") as HTMLElement | null;
         const targetId = element?.dataset.id;
         setConnecting(null);
-        if (!targetId || targetId === nodeId) return;
-        const targetNode = rf.getNode(targetId);
-        if (!targetNode) return;
-        const targetRect = rectOfNode(targetNode);
         const dropPoint = rf.screenToFlowPosition({
           x: nativeEvent.clientX,
           y: nativeEvent.clientY
         });
+        if (!targetId || targetId === nodeId) {
+          const distance = Math.hypot(
+            nativeEvent.clientX - startScreen.x,
+            nativeEvent.clientY - startScreen.y
+          );
+          if (distance > 16) {
+            setQuickAdd({
+              screen: { x: nativeEvent.clientX, y: nativeEvent.clientY },
+              flow: dropPoint,
+              from: nodeId,
+              side
+            });
+          }
+          return;
+        }
+        const targetNode = rf.getNode(targetId);
+        if (!targetNode) return;
+        const targetRect = rectOfNode(targetNode);
         const toSide = nearestSide(targetRect, dropPoint);
         commit((draft) => {
           addEdge(draft, { from: nodeId, fromPort: side, to: targetId, toPort: toSide });
@@ -205,6 +321,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
           width: size.w,
           height: size.h,
           editing: editingNodeId === node.id,
+          colors: schemeColors(node.colorSchemeId ?? doc.colorSchemeId, dark),
           onCommit: commit,
           onStartConnect: startConnect,
           onEditingDone: handleEditingDone,
@@ -221,7 +338,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         };
       });
     });
-  }, [doc, editingNodeId, commit, startConnect, handleEditingDone, handleResize]);
+  }, [doc, editingNodeId, commit, startConnect, handleEditingDone, handleResize, dark]);
 
   useEffect(() => {
     if (connectingCleanupRef.current) connectingCleanupRef.current();
@@ -233,6 +350,42 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
     [nodes]
   );
   const selectionKey = `${selectedIds.join(",")}|${selectedEdgeId ?? ""}`;
+
+  const toolbarInfo = useMemo(() => {
+    if (selectedEdgeId) {
+      const edge = doc.structure.edges.find((item) => item.id === selectedEdgeId);
+      if (!edge) return null;
+      const fromNode = doc.structure.nodes.find((node) => node.id === edge.from.node);
+      const toNode = doc.structure.nodes.find((node) => node.id === edge.to.node);
+      if (!fromNode || !toNode) return null;
+      const fromPos = livePositions?.[fromNode.id] ?? doc.layout.positions[fromNode.id];
+      const toPos = livePositions?.[toNode.id] ?? doc.layout.positions[toNode.id];
+      if (!fromPos || !toPos) return null;
+      const fromSize = nodeSize(fromNode);
+      const toSize = nodeSize(toNode);
+      return {
+        mode: "edge" as const,
+        edge,
+        anchor: {
+          x: (fromPos.x + fromSize.w / 2 + toPos.x + toSize.w / 2) / 2,
+          y: (fromPos.y + fromSize.h / 2 + toPos.y + toSize.h / 2) / 2 - 14
+        }
+      };
+    }
+    if (selectedIds.length === 1) {
+      const node = doc.structure.nodes.find((item) => item.id === selectedIds[0]);
+      if (!node) return null;
+      const position = livePositions?.[node.id] ?? doc.layout.positions[node.id];
+      if (!position) return null;
+      const size = nodeSize(node);
+      return {
+        mode: "node" as const,
+        edge: null,
+        anchor: { x: position.x + size.w / 2, y: position.y - 16 }
+      };
+    }
+    return null;
+  }, [doc, livePositions, selectedEdgeId, selectedIds]);
 
   useEffect(() => {
     selectionChangeRef.current({
@@ -253,6 +406,9 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
 
   const handleNodeDrag = useCallback<OnNodeDrag<FlowNode>>(
     (_event, node) => {
+      const live: Record<string, Point> = {};
+      for (const item of rf.getNodes()) live[item.id] = item.position;
+      setLivePositions(live);
       if (!dragSingleRef.current) return;
       const size = nodeSize(node.data.node);
       const others = doc.structure.nodes
@@ -275,25 +431,29 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         );
       }
     },
-    [doc]
+    [doc, rf]
   );
 
-  const handleNodeDragStop = useCallback(() => {
-    draggingRef.current = false;
-    dragSingleRef.current = true;
-    setGuides({ x: [], y: [], spacing: [] });
-    const positions: Record<string, Point> = {};
-    for (const node of rf.getNodes()) {
-      if (!node.selected) continue;
-      positions[node.id] = {
-        x: Math.round(node.position.x),
-        y: Math.round(node.position.y)
-      };
-    }
-    if (Object.keys(positions).length > 0) {
-      commit((draft) => moveNodes(draft, positions, { pin: true }));
-    }
-  }, [commit, rf]);
+  const handleNodeDragStop = useCallback<OnNodeDrag<FlowNode>>(
+    (_event, node, dragged) => {
+      draggingRef.current = false;
+      dragSingleRef.current = true;
+      setGuides({ x: [], y: [], spacing: [] });
+      const list = dragged && dragged.length > 0 ? dragged : [node];
+      const positions: Record<string, Point> = {};
+      for (const item of list) {
+        positions[item.id] = {
+          x: Math.round(item.position.x),
+          y: Math.round(item.position.y)
+        };
+      }
+      if (Object.keys(positions).length > 0) {
+        commit((draft) => moveNodes(draft, positions, { pin: true }));
+      }
+      window.setTimeout(() => setLivePositions(null), 80);
+    },
+    [commit]
+  );
 
   const createShape = useCallback(
     (type: string, center: Point, edit = false) => {
@@ -324,6 +484,45 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
     [createShape, rf]
   );
 
+  const createQuickNode = useCallback(
+    (shape: ShapeType) => {
+      const current = quickAdd;
+      if (!current) return;
+      const node = createShapeNode(shape, "");
+      const size = nodeSize(node);
+      const position = {
+        x: snap(current.flow.x - size.w / 2),
+        y: snap(current.flow.y - size.h / 2)
+      };
+      const toSide = nearestSide(
+        { x: position.x, y: position.y, w: size.w, h: size.h },
+        current.flow
+      );
+      pendingSelectRef.current = [node.id];
+      setEditingNodeId(node.id);
+      commit((draft) => {
+        addNode(draft, node, position);
+        addEdge(draft, {
+          from: current.from,
+          fromPort: current.side,
+          to: node.id,
+          toPort: toSide
+        });
+      });
+      setQuickAdd(null);
+    },
+    [commit, quickAdd]
+  );
+
+  const handleLabelPlace = useCallback(
+    (edgeId: string, place: "middle" | "start" | "end") => {
+      commit((draft) => setEdgeLabelPlace(draft, edgeId, place), {
+        mergeKey: `label-place:${edgeId}`
+      });
+    },
+    [commit]
+  );
+
   const handleWaypoints = useCallback(
     (edgeId: string, waypoints: Point[]) => {
       commit((draft) => setEdgeWaypoints(draft, edgeId, waypoints), {
@@ -333,12 +532,32 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
     [commit]
   );
 
+  const handleReconnect = useCallback(
+    (edgeId: string, end: "from" | "to", target: { nodeId: string; port: PortSide }) => {
+      commit((draft) => {
+        if (end === "from") {
+          updateEdge(draft, edgeId, { from: { node: target.nodeId, port: target.port } });
+        } else {
+          updateEdge(draft, edgeId, { to: { node: target.nodeId, port: target.port } });
+        }
+      });
+    },
+    [commit]
+  );
+
   const handleEditLabel = useCallback(
     (edgeId: string, point: Point) => {
+      // flowToScreenPosition 给的是窗口坐标，编辑框是相对画布宿主的绝对定位，需要扣掉宿主偏移
       const screen = rf.flowToScreenPosition(point);
+      const host = hostRef.current?.getBoundingClientRect();
       const edge = doc.structure.edges.find((item) => item.id === edgeId);
       setSelectedEdgeId(edgeId);
-      setLabelEditor({ edgeId, value: edge?.label ?? "", x: screen.x, y: screen.y });
+      setLabelEditor({
+        edgeId,
+        value: edge?.label ?? "",
+        x: screen.x - (host?.left ?? 0),
+        y: screen.y - (host?.top ?? 0)
+      });
     },
     [doc, rf]
   );
@@ -544,6 +763,45 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 自己接管滚轮：按住 ⌘/Ctrl 缩放（保持光标锚点），否则平移，速度比默认更缓
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return undefined;
+    const onWheel = (event: WheelEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("textarea, input")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const unit =
+        event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? host.clientHeight : 1;
+      const deltaX = event.deltaX * unit;
+      const deltaY = event.deltaY * unit;
+      const current = rf.getViewport();
+      if (event.ctrlKey || event.metaKey) {
+        const factor = Math.exp(-deltaY * 0.0011);
+        const zoom = Math.min(4, Math.max(0.1, current.zoom * factor));
+        const rect = host.getBoundingClientRect();
+        const mx = event.clientX - rect.left;
+        const my = event.clientY - rect.top;
+        const ratio = zoom / current.zoom;
+        void rf.setViewport({
+          x: mx - (mx - current.x) * ratio,
+          y: my - (my - current.y) * ratio,
+          zoom
+        });
+        return;
+      }
+      const factor = 0.55;
+      void rf.setViewport({
+        x: current.x - deltaX * factor,
+        y: current.y - deltaY * factor,
+        zoom: current.zoom
+      });
+    };
+    host.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    return () => host.removeEventListener("wheel", onWheel, { capture: true });
+  }, [rf]);
+
   return (
     <div
       className={`canvas-shell tool-${tool}`}
@@ -553,6 +811,19 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         if (!event.dataTransfer.types.includes("application/drawit-shape")) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "copy";
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+      onDoubleClick={(event) => {
+        const target = event.target as HTMLElement;
+        if (target.closest(".dnode, .edge-item, .quick-add, .float-toolbar, .canvas-zoom")) {
+          return;
+        }
+        if (tool === "edge") return;
+        const point = rf.screenToFlowPosition({
+          x: event.clientX,
+          y: event.clientY
+        });
+        createShape("rect", point, true);
       }}
       onDrop={(event) => {
         const shape = event.dataTransfer.getData("application/drawit-shape");
@@ -575,6 +846,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         }}
         onPaneClick={(event) => {
           setSelectedEdgeId(null);
+          setQuickAdd(null);
           if (tool === "text") {
             const point = rf.screenToFlowPosition({ x: event.clientX, y: event.clientY });
             createShape("text", point, true);
@@ -591,9 +863,8 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         zoomOnDoubleClick={false}
         zoomOnScroll={false}
         zoomOnPinch
-        panOnScroll
-        panOnScrollSpeed={0.7}
-        panOnDrag={[1]}
+        panOnScroll={false}
+        panOnDrag={[2]}
         selectionOnDrag={tool === "select"}
         panActivationKeyCode="Space"
         zoomActivationKeyCode={zoomKey}
@@ -616,9 +887,46 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
             onGroupPointerDown={handleGroupPointerDown}
             connecting={connecting}
             guides={guides}
+            livePositions={livePositions}
+            dark={dark}
+            onLabelPlace={handleLabelPlace}
+            connectTargetId={connectTargetId}
+            onReconnect={handleReconnect}
           />
         </ViewportPortal>
       </ReactFlow>
+
+      {quickAdd
+        ? (() => {
+            const host = hostRef.current?.getBoundingClientRect();
+            const left = quickAdd.screen.x - (host?.left ?? 0);
+            const top = quickAdd.screen.y - (host?.top ?? 0);
+            return (
+              <div
+                className="quick-add"
+                style={{ left, top }}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <div className="quick-add-title">连接到新节点</div>
+                <div className="quick-add-grid">
+                  {QUICK_SHAPES.map((shape) => (
+                    <button
+                      key={shape}
+                      type="button"
+                      className="quick-add-item"
+                      onClick={() => createQuickNode(shape)}
+                    >
+                      <span className="quick-add-icon">
+                        <ShapeIcon type={shape} />
+                      </span>
+                      <span>{SHAPE_LABELS[shape]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()
+        : null}
 
       <div className="canvas-zoom">
         <button type="button" title="缩小" onClick={() => void rf.zoomOut({ duration: 150 })}>
@@ -637,6 +945,38 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         </button>
       </div>
 
+      {toolbarInfo && !labelEditor && !editingNodeId ? (
+        <SelectionToolbar
+          hostRef={hostRef}
+          anchor={toolbarInfo.anchor}
+          mode={toolbarInfo.mode}
+          dashed={toolbarInfo.edge?.dashed}
+          arrow={toolbarInfo.edge?.arrow}
+          labelPlace={toolbarInfo.edge?.labelPlace}
+          onToggleDashed={() => {
+            const edge = toolbarInfo.edge;
+            if (!edge) return;
+            commit((draft) =>
+              updateEdge(draft, edge.id, { dashed: !edge.dashed })
+            );
+          }}
+          onToggleArrow={() => {
+            const edge = toolbarInfo.edge;
+            if (!edge) return;
+            commit((draft) =>
+              updateEdge(draft, edge.id, { arrow: edge.arrow === false })
+            );
+          }}
+          onLabelPlace={(place) => {
+            const edge = toolbarInfo.edge;
+            if (edge) handleLabelPlace(edge.id, place);
+          }}
+          onEditText={editSelectedText}
+          onDuplicate={duplicateSelection}
+          onDelete={deleteSelection}
+        />
+      ) : null}
+
       {labelEditor ? (
         <div
           className="edge-label-editor"
@@ -647,6 +987,15 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
             autoFocus
             value={labelEditor.value}
             placeholder="连线标签"
+            style={{
+              width: Math.max(
+                56,
+                [...labelEditor.value].reduce(
+                  (sum, char) => sum + (/[\u3000-\u9fff\uff00-\uffef]/.test(char) ? 14 : 8),
+                  0
+                ) + 26
+              )
+            }}
             onChange={(event) =>
               setLabelEditor((current) =>
                 current ? { ...current, value: event.target.value } : current

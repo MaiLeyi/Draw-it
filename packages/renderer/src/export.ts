@@ -2,13 +2,14 @@ import {
   appearanceTokens,
   groupBounds,
   nodeSize,
+  schemeColors,
   type DiagramDoc,
   type DiagramNode,
   type Point,
   type PortSide
 } from "@drawit/core";
 import { nearestSide, rectCenter } from "./geometry";
-import { routeEdge } from "./routing";
+import { pointAlong, polylineLength, routeEdge } from "./routing";
 
 const FONT_STACK =
   "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif";
@@ -71,13 +72,14 @@ function nodeRect(node: DiagramNode, position: Point): Rect {
 function nodeSvg(
   node: DiagramNode,
   position: Point,
-  tokens: Record<string, string>
+  tokens: Record<string, string>,
+  colors?: { fill: string; stroke: string; text: string }
 ): string {
   const rect = nodeRect(node, position);
   const shape = node.type;
-  const fill = tokens["--node-bg"];
-  const stroke = tokens["--node-border"];
-  const textColor = tokens["--node-text"];
+  const fill = colors?.fill ?? tokens["--node-bg"];
+  const stroke = colors?.stroke ?? tokens["--node-border"];
+  const textColor = colors?.text ?? tokens["--node-text"];
   const fontSize = 13;
   const lineHeight = fontSize * 1.35;
   const paddingX = 14;
@@ -194,15 +196,37 @@ export function buildExportSvg(
       const dash = edge.dashed ? ' stroke-dasharray="6 5"' : "";
       const marker =
         edge.arrow === false ? "" : ' marker-end="url(#drawit-export-arrow)"';
+      const sourceScheme = schemeColors(
+        doc.structure.nodes.find((node) => node.id === edge.from.node)?.colorSchemeId ??
+          doc.colorSchemeId,
+        dark
+      );
+      const total = polylineLength(route.points);
+      const labelPoint =
+        edge.labelPlace === "start"
+          ? pointAlong(route.points, Math.min(30, total / 2))
+          : edge.labelPlace === "end"
+            ? pointAlong(route.points, Math.max(total - 30, total / 2))
+            : route.labelPoint;
       const label = edge.label
-        ? `<g transform="translate(${route.labelPoint.x}, ${route.labelPoint.y})"><rect x="${-(edge.label.length * 6 + 16) / 2}" y="-10" width="${edge.label.length * 6 + 16}" height="20" rx="10" fill="${tokens["--label-bg"] ?? tokens["--node-bg"]}" stroke="${tokens["--node-border"]}"/><text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="${FONT_STACK}" font-size="10.5" font-weight="600" fill="${tokens["--node-text"]}">${escapeXml(edge.label)}</text></g>`
+        ? (() => {
+            const labelWidth = edge.label.length * 6.6 + 14;
+            return `<g transform="translate(${labelPoint.x}, ${labelPoint.y})"><rect x="${-labelWidth / 2}" y="-10" width="${labelWidth}" height="20" rx="4" fill="${tokens["--canvas-bg"]}"/><text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="${FONT_STACK}" font-size="11" font-weight="500" fill="${sourceScheme.text}">${escapeXml(edge.label)}</text></g>`;
+          })()
         : "";
-      return `<g><path d="${route.path}" fill="none" stroke="${tokens["--edge"]}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"${dash}${marker}/>${label}</g>`;
+      return `<g><path d="${route.path}" fill="none" stroke="${sourceScheme.line}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"${dash}${marker}/>${label}</g>`;
     })
     .join("");
 
   const nodeShapes = visibleNodes
-    .map((node) => nodeSvg(node, doc.layout.positions[node.id] ?? { x: 0, y: 0 }, tokens))
+    .map((node) =>
+      nodeSvg(
+        node,
+        doc.layout.positions[node.id] ?? { x: 0, y: 0 },
+        tokens,
+        schemeColors(node.colorSchemeId ?? doc.colorSchemeId, dark)
+      )
+    )
     .join("");
 
   const background = options.transparent

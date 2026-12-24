@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useNodes, useReactFlow } from "@xyflow/react";
-import { groupBounds, snap, type DiagramDoc, type DiagramEdge, type Point, type PortSide } from "@drawit/core";
+import {
+  groupBounds,
+  schemeColors,
+  snap,
+  type DiagramDoc,
+  type DiagramEdge,
+  type Point,
+  type PortSide
+} from "@drawit/core";
 import { nearestSide, rectCenter } from "../geometry";
-import { routeEdge, type RoutedEdge } from "../routing";
+import { pointAlong, polylineLength, routeEdge, type RoutedEdge } from "../routing";
 import type { FlowNode } from "./types";
 import type { SnapGuides } from "./snapping";
 
@@ -21,6 +29,15 @@ interface EdgeLayerProps {
   onGroupPointerDown: (groupId: string, members: string[], event: React.PointerEvent) => void;
   connecting: ConnectingState | null;
   guides: SnapGuides;
+  livePositions?: Record<string, Point> | null;
+  dark: boolean;
+  onLabelPlace: (id: string, place: "middle" | "start" | "end") => void;
+  connectTargetId: string | null;
+  onReconnect: (
+    id: string,
+    end: "from" | "to",
+    target: { nodeId: string; port: PortSide }
+  ) => void;
 }
 
 interface Rect {
@@ -30,10 +47,10 @@ interface Rect {
   h: number;
 }
 
-function rectOfNode(node: FlowNode): Rect {
+function rectOfNode(node: FlowNode, live?: Point): Rect {
   return {
-    x: node.position.x,
-    y: node.position.y,
+    x: live?.x ?? node.position.x,
+    y: live?.y ?? node.position.y,
     w: node.measured?.width ?? node.width ?? node.data.width,
     h: node.measured?.height ?? node.height ?? node.data.height
   };
@@ -61,12 +78,24 @@ interface HandleDrag {
 }
 
 export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
-  const { doc, selectedEdgeId, onSelectEdge, onWaypoints, onEditLabel, connecting, guides } = props;
+  const { doc, selectedEdgeId, onSelectEdge, onWaypoints, onEditLabel, connecting, guides, livePositions, dark, onLabelPlace, connectTargetId, onReconnect } = props;
   const nodes = useNodes<FlowNode>();
   const { screenToFlowPosition } = useReactFlow();
   const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
   const [drag, setDrag] = useState<HandleDrag | null>(null);
   const dragRef = useRef<HandleDrag | null>(null);
+  const [labelDrag, setLabelDrag] = useState<{ edgeId: string; offset: Point } | null>(null);
+  const [handleGuides, setHandleGuides] = useState<{ x: number[]; y: number[] }>({
+    x: [],
+    y: []
+  });
+  const [reconnect, setReconnect] = useState<{
+    edgeId: string;
+    end: "from" | "to";
+    fixed: Point;
+    point: Point;
+    targetId: string | null;
+  } | null>(null);
 
   useEffect(() => {
     dragRef.current = drag;
@@ -79,8 +108,8 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     const sourceNode = nodeMap.get(edge.from.node);
     const targetNode = nodeMap.get(edge.to.node);
     if (!sourceNode || !targetNode) continue;
-    const sourceRect = rectOfNode(sourceNode);
-    const targetRect = rectOfNode(targetNode);
+    const sourceRect = rectOfNode(sourceNode, livePositions?.[sourceNode.id]);
+    const targetRect = rectOfNode(targetNode, livePositions?.[targetNode.id]);
     const fromSide = sideOf(sourceNode, targetRect, edge.from.port);
     const toSide = sideOf(targetNode, sourceRect, edge.to.port);
     const waypoints = drag && drag.edgeId === edge.id ? drag.points : edge.waypoints ?? [];
@@ -123,15 +152,87 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     const flow = screenToFlowPosition({ x: event.clientX, y: event.clientY });
     const dx = flow.x - current.start.x;
     const dy = flow.y - current.start.y;
-    const point = {
-      x: snap(current.original.x + dx),
-      y: snap(current.original.y + dy)
-    };
-    const points = current.points.map((p, index) => (index === current.index ? point : p));
+    let x = snap(current.original.x + dx);
+    let y = snap(current.original.y + dy);
+    // 折点吸附：靠近其它节点的中心/边时对齐，并给出参考线
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const node of nodes) {
+      const rect = rectOfNode(node, livePositions?.[node.id]);
+      xs.push(rect.x, rect.x + rect.w / 2, rect.x + rect.w);
+      ys.push(rect.y, rect.y + rect.h / 2, rect.y + rect.h);
+    }
+    const tolerance = 5;
+    let alignedX: number | null = null;
+    for (const candidate of xs) {
+      if (Math.abs(candidate - x) <= tolerance) alignedX = candidate;
+    }
+    let alignedY: number | null = null;
+    for (const candidate of ys) {
+      if (Math.abs(candidate - y) <= tolerance) alignedY = candidate;
+    }
+    if (alignedX !== null) x = alignedX;
+    if (alignedY !== null) y = alignedY;
+    setHandleGuides({
+      x: alignedX === null ? [] : [alignedX],
+      y: alignedY === null ? [] : [alignedY]
+    });
+    const points = current.points.map((p, index) => (index === current.index ? { x, y } : p));
     const next = { ...current, points };
     dragRef.current = next;
     setDrag(next);
   };
+
+  const startReconnect = (
+    event: React.PointerEvent<SVGCircleElement>,
+    edge: DiagramEdge,
+    end: "from" | "to",
+    own: Point,
+    fixed: Point
+  ) => {
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setReconnect({ edgeId: edge.id, end, fixed, point: own, targetId: null });
+    const move = (nativeEvent: PointerEvent) => {
+      const point = screenToFlowPosition({
+        x: nativeEvent.clientX,
+        y: nativeEvent.clientY
+      });
+      const element = document
+        .elementFromPoint(nativeEvent.clientX, nativeEvent.clientY)
+        ?.closest(".react-flow__node") as HTMLElement | null;
+      const targetId = element?.dataset.id ?? null;
+      setReconnect((current) =>
+        current && current.edgeId === edge.id ? { ...current, point, targetId } : current
+      );
+    };
+    const up = (nativeEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      setReconnect(null);
+      const element = document
+        .elementFromPoint(nativeEvent.clientX, nativeEvent.clientY)
+        ?.closest(".react-flow__node") as HTMLElement | null;
+      const targetId = element?.dataset.id;
+      if (!targetId) return;
+      const targetNode = nodeMap.get(targetId);
+      if (!targetNode) return;
+      const other = edge[end === "from" ? "to" : "from"].node;
+      if (targetId === other) return;
+      const pointer = screenToFlowPosition({
+        x: nativeEvent.clientX,
+        y: nativeEvent.clientY
+      });
+      const port = nearestSide(rectOfNode(targetNode), pointer);
+      onReconnect(edge.id, end, { nodeId: targetId, port });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
 
   const endHandleDrag = () => {
     const current = dragRef.current;
@@ -139,6 +240,7 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     onWaypoints(current.edgeId, current.points);
     dragRef.current = null;
     setDrag(null);
+    setHandleGuides({ x: [], y: [] });
   };
 
   return (
@@ -217,7 +319,27 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
         if (!route) return null;
         const selected = selectedEdgeId === edge.id;
         const hovered = hoveredEdge === edge.id;
-        const stroke = selected ? "var(--sel)" : "var(--edge)";
+        const sourceScheme = schemeColors(
+          doc.structure.nodes.find((node) => node.id === edge.from.node)?.colorSchemeId ??
+            doc.colorSchemeId,
+          dark
+        );
+        const stroke = selected ? "var(--sel)" : sourceScheme.line;
+        const total = polylineLength(route.points);
+        const startPoint = pointAlong(route.points, Math.min(30, total / 2));
+        const endPoint = pointAlong(route.points, Math.max(total - 30, total / 2));
+        const basePoint =
+          edge.labelPlace === "start"
+            ? startPoint
+            : edge.labelPlace === "end"
+              ? endPoint
+              : route.labelPoint;
+        const offset =
+          labelDrag?.edgeId === edge.id ? labelDrag.offset : { x: 0, y: 0 };
+        const labelPoint = {
+          x: basePoint.x + offset.x,
+          y: basePoint.y + offset.y
+        };
         const existingWaypoints = edge.waypoints ?? [];
         const handles =
           existingWaypoints.length > 0
@@ -240,12 +362,16 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
                 event.stopPropagation();
                 onSelectEdge(edge.id);
               }}
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+                onEditLabel(edge.id, labelPoint);
+              }}
             />
             <path
               d={route.path}
               fill="none"
               stroke={stroke}
-              strokeWidth={selected ? 2 : 1.6}
+              strokeWidth={selected ? 2.2 : hovered ? 2 : 1.6}
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeDasharray={edge.dashed ? "6 5" : undefined}
@@ -258,32 +384,84 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
             />
             {edge.label ? (
               <g
-                transform={`translate(${route.labelPoint.x}, ${route.labelPoint.y})`}
-                style={{ pointerEvents: "all", cursor: "text" }}
+                transform={`translate(${labelPoint.x}, ${labelPoint.y})`}
+                style={{ pointerEvents: "all", cursor: "grab" }}
                 onDoubleClick={(event) => {
                   event.stopPropagation();
-                  onEditLabel(edge.id, route.labelPoint);
+                  onEditLabel(edge.id, labelPoint);
                 }}
                 onPointerEnter={() => setHoveredEdge(edge.id)}
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return;
+                  event.stopPropagation();
+                  event.preventDefault();
+                  const start = screenToFlowPosition({
+                    x: event.clientX,
+                    y: event.clientY
+                  });
+                  const base = { x: 0, y: 0 };
+                  let latest: Point = base;
+                  const move = (nativeEvent: PointerEvent) => {
+                    const point = screenToFlowPosition({
+                      x: nativeEvent.clientX,
+                      y: nativeEvent.clientY
+                    });
+                    latest = {
+                      x: snap(base.x + point.x - start.x),
+                      y: snap(base.y + point.y - start.y)
+                    };
+                    setLabelDrag({ edgeId: edge.id, offset: latest });
+                  };
+                  const up = () => {
+                    window.removeEventListener("pointermove", move);
+                    window.removeEventListener("pointerup", up);
+                    setLabelDrag(null);
+                    const dropped = {
+                      x: basePoint.x + latest.x,
+                      y: basePoint.y + latest.y
+                    };
+                    const candidates: Array<{
+                      place: "middle" | "start" | "end";
+                      point: Point;
+                    }> = [
+                      { place: "middle", point: route.labelPoint },
+                      { place: "start", point: startPoint },
+                      { place: "end", point: endPoint }
+                    ];
+                    let best = candidates[0];
+                    for (const candidate of candidates) {
+                      const bestDistance = Math.hypot(
+                        dropped.x - best.point.x,
+                        dropped.y - best.point.y
+                      );
+                      const distance = Math.hypot(
+                        dropped.x - candidate.point.x,
+                        dropped.y - candidate.point.y
+                      );
+                      if (distance < bestDistance) best = candidate;
+                    }
+                    onLabelPlace(edge.id, best.place);
+                  };
+                  window.addEventListener("pointermove", move);
+                  window.addEventListener("pointerup", up, { once: true });
+                }}
               >
                 <rect
                   x={-labelWidth(edge.label) / 2}
                   y={-10}
                   width={labelWidth(edge.label)}
                   height={20}
-                  rx={10}
-                  fill="var(--label-bg, var(--node-bg))"
-                  stroke="var(--node-border)"
-                  strokeWidth={1}
+                  rx={4}
+                  fill="var(--canvas-bg)"
                 />
                 <text
                   x={0}
                   y={0}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={10.5}
-                  fontWeight={600}
-                  fill="var(--node-text)"
+                  fontSize={11}
+                  fontWeight={500}
+                  fill={sourceScheme.text}
                   style={{ userSelect: "none" }}
                 >
                   {edge.label}
@@ -296,10 +474,11 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
                     key={`${edge.id}-h-${index}`}
                     cx={point.x}
                     cy={point.y}
-                    r={4.5}
-                    fill="var(--node-bg)"
-                    stroke="var(--sel)"
-                    strokeWidth={1.5}
+                    r={3.2}
+                    fill="var(--canvas-bg)"
+                    stroke={sourceScheme.line}
+                    strokeWidth={1.2}
+                    opacity={0.75}
                     style={{ pointerEvents: "all", cursor: "grab" }}
                     onPointerDown={(event) => startHandleDrag(event, edge, index)}
                     onPointerMove={moveHandle}
@@ -315,6 +494,47 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
                     }}
                   />
                 ))
+              : null}
+            {selected || hovered
+              ? (() => {
+                  const first = route.points[0];
+                  const last = route.points[route.points.length - 1];
+                  const interactive = selected;
+                  return (
+                    <>
+                      <circle
+                        cx={first.x}
+                        cy={first.y}
+                        r={4}
+                        fill="var(--canvas-bg)"
+                        stroke="var(--sel)"
+                        strokeWidth={1.6}
+                        style={{
+                          pointerEvents: interactive ? "all" : "none",
+                          cursor: "crosshair"
+                        }}
+                        onPointerDown={(event) =>
+                          startReconnect(event, edge, "from", first, last)
+                        }
+                      />
+                      <circle
+                        cx={last.x}
+                        cy={last.y}
+                        r={4}
+                        fill="var(--canvas-bg)"
+                        stroke="var(--sel)"
+                        strokeWidth={1.6}
+                        style={{
+                          pointerEvents: interactive ? "all" : "none",
+                          cursor: "crosshair"
+                        }}
+                        onPointerDown={(event) =>
+                          startReconnect(event, edge, "to", last, first)
+                        }
+                      />
+                    </>
+                  );
+                })()
               : null}
           </g>
         );
@@ -351,6 +571,69 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
             );
           })()
         : null}
+
+      {[connectTargetId, reconnect?.targetId ?? null].map((targetId, index) => {
+        if (!targetId) return null;
+        const node = nodeMap.get(targetId);
+        if (!node) return null;
+        const rect = rectOfNode(node, livePositions?.[node.id]);
+        return (
+          <rect
+            key={`target-${index}-${targetId}`}
+            x={rect.x - 3}
+            y={rect.y - 3}
+            width={rect.w + 6}
+            height={rect.h + 6}
+            rx={12}
+            fill="var(--sel)"
+            fillOpacity={0.06}
+            stroke="var(--sel)"
+            strokeWidth={1.6}
+            strokeDasharray="6 4"
+            style={{ pointerEvents: "none" }}
+          />
+        );
+      })}
+
+      {reconnect ? (
+        <path
+          d={`M ${reconnect.fixed.x} ${reconnect.fixed.y} L ${reconnect.point.x} ${reconnect.point.y}`}
+          fill="none"
+          stroke="var(--sel)"
+          strokeWidth={1.6}
+          strokeDasharray="6 4"
+          style={{ pointerEvents: "none" }}
+        />
+      ) : null}
+
+      {handleGuides.x.map((x) => (
+        <line
+          key={`hgx-${x}`}
+          x1={x}
+          y1={-20000}
+          x2={x}
+          y2={20000}
+          stroke="var(--sel)"
+          strokeWidth={1}
+          strokeDasharray="4 4"
+          opacity={0.75}
+          style={{ pointerEvents: "none" }}
+        />
+      ))}
+      {handleGuides.y.map((y) => (
+        <line
+          key={`hgy-${y}`}
+          x1={-20000}
+          y1={y}
+          x2={20000}
+          y2={y}
+          stroke="var(--sel)"
+          strokeWidth={1}
+          strokeDasharray="4 4"
+          opacity={0.75}
+          style={{ pointerEvents: "none" }}
+        />
+      ))}
 
       {guides.x.map((x) => (
         <line

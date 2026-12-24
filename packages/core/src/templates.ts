@@ -224,27 +224,32 @@ export const CONTENT_TEMPLATES: ContentTemplate[] = [
     preset: "deploy",
     build() {
       const nodes = [
-        node("rect", "API 节点 1", 180, 110, "d-api1"),
-        node("rect", "API 节点 2", 180, 200, "d-api2"),
-        node("rect", "MySQL 主库", 460, 110, "d-mysql"),
-        node("rect", "Redis 缓存", 460, 200, "d-redis"),
-        node("rect", "对象存储", 760, 152, "d-oss")
+        node("gateway", "负载均衡 :443", 160, 152, "d-lb"),
+        node("server", "生产 · API-1 :8080", 400, 90, "d-api1"),
+        node("server", "生产 · API-2 :8081", 400, 214, "d-api2"),
+        node("container", "订单服务（容器）", 400, 338, "d-order"),
+        node("database", "MySQL 主库 :3306", 680, 110, "d-mysql"),
+        node("database", "Redis 缓存 :6379", 680, 250, "d-redis")
       ];
       const edges = [
-        edge("e1", "d-api1", "d-mysql", undefined, { from: "right", to: "left" }),
-        edge("e2", "d-api2", "d-redis", undefined, { from: "right", to: "left" }),
-        edge("e3", "d-mysql", "d-oss", undefined, { from: "right", to: "left" })
+        edge("e1", "d-lb", "d-api1", undefined, { from: "right", to: "left" }),
+        edge("e2", "d-lb", "d-api2", undefined, { from: "right", to: "left" }),
+        edge("e3", "d-lb", "d-order", undefined, { from: "right", to: "left" }),
+        edge("e4", "d-api1", "d-mysql", undefined, { from: "right", to: "left" }),
+        edge("e5", "d-api2", "d-redis", undefined, { from: "right", to: "left" })
       ];
       const groups = [
-        { id: "g-app", text: "应用层", members: ["d-api1", "d-api2"] },
-        { id: "g-data", text: "数据层", members: ["d-mysql", "d-redis", "d-oss"] }
+        { id: "g-ingress", text: "接入层", members: ["d-lb"] },
+        { id: "g-app", text: "应用层 · 生产环境", members: ["d-api1", "d-api2", "d-order"] },
+        { id: "g-data", text: "数据层", members: ["d-mysql", "d-redis"] }
       ];
       const positions: Record<string, Point> = {
-        "d-api1": { x: 180, y: 110 },
-        "d-api2": { x: 180, y: 200 },
-        "d-mysql": { x: 460, y: 110 },
-        "d-redis": { x: 460, y: 200 },
-        "d-oss": { x: 760, y: 152 }
+        "d-lb": { x: 160, y: 152 },
+        "d-api1": { x: 400, y: 90 },
+        "d-api2": { x: 400, y: 214 },
+        "d-order": { x: 400, y: 338 },
+        "d-mysql": { x: 680, y: 110 },
+        "d-redis": { x: 680, y: 250 }
       };
       return { structure: { nodes, edges, groups }, positions };
     }

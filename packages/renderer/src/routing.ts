@@ -118,6 +118,33 @@ export function polylineMidpoint(points: Point[]): Point {
   return list[list.length - 1];
 }
 
+export function polylineLength(points: Point[]): number {
+  const list = dedupePoints(points);
+  let total = 0;
+  for (let i = 1; i < list.length; i += 1) total += distance(list[i - 1], list[i]);
+  return total;
+}
+
+/** 沿折线从起点前进指定距离的点，用于起点/终点侧标签 */
+export function pointAlong(points: Point[], length: number): Point {
+  const list = dedupePoints(points);
+  if (list.length === 0) return { x: 0, y: 0 };
+  if (list.length === 1) return list[0];
+  let remaining = Math.max(0, length);
+  for (let i = 1; i < list.length; i += 1) {
+    const segment = distance(list[i - 1], list[i]);
+    if (remaining <= segment) {
+      const ratio = segment === 0 ? 0 : remaining / segment;
+      return {
+        x: list[i - 1].x + (list[i].x - list[i - 1].x) * ratio,
+        y: list[i - 1].y + (list[i].y - list[i - 1].y) * ratio
+      };
+    }
+    remaining -= segment;
+  }
+  return list[list.length - 1];
+}
+
 export function routeEdge(input: RouteInput): RoutedEdge {
   const { source, target, fromSide, toSide, waypoints } = input;
   const start = anchorOf(source, fromSide);

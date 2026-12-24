@@ -1,0 +1,147 @@
+import { memo, useEffect, useRef, useState } from "react";
+import { NodeResizer, type NodeProps } from "@xyflow/react";
+import {
+  clampSize,
+  DEFAULT_SIZE,
+  SIZE_LIMITS,
+  setNodeText,
+  type ShapeType
+} from "@drawit/core";
+import type { FlowNode } from "./types";
+
+const SIDES = ["top", "right", "bottom", "left"] as const;
+
+function NodeViewInner({ id, data, selected }: NodeProps<FlowNode>): JSX.Element {
+  const { node } = data;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(node.text);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const shape = (node.type as ShapeType) ?? "rect";
+
+  useEffect(() => {
+    if (data.editing && !editing) {
+      setDraft(node.text);
+      setEditing(true);
+    }
+    if (!data.editing && editing) setEditing(false);
+    // 只跟随外部编辑信号
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.editing]);
+
+  useEffect(() => {
+    if (editing) {
+      const textarea = textareaRef.current;
+      if (textarea) {
+        textarea.focus();
+        textarea.select();
+      }
+    }
+  }, [editing]);
+
+  const beginEdit = () => {
+    setDraft(node.text);
+    setEditing(true);
+  };
+
+  const finishEdit = () => {
+    if (!editing) return;
+    // textarea 的 scrollHeight 不含节点内边距，补 16px 避免文字贴边
+    const measured = (textareaRef.current?.scrollHeight ?? 0) + 16;
+    const minimum = DEFAULT_SIZE[shape]?.h ?? 32;
+    const height = Math.min(
+      SIZE_LIMITS.maxH,
+      Math.max(measured, minimum, SIZE_LIMITS.minH)
+    );
+    const value = draft;
+    setEditing(false);
+    data.onEditingDone();
+    data.onCommit(
+      (doc) => {
+        setNodeText(doc, id, value);
+        const target = doc.structure.nodes.find((item) => item.id === id);
+        if (target) {
+          const width = target.size?.w ?? DEFAULT_SIZE[shape].w;
+          target.size = clampSize(width, height);
+        }
+      },
+      { mergeKey: `text:${id}` }
+    );
+  };
+
+  const classes = ["dnode", `dnode-${shape}`, selected ? "is-selected" : ""].filter(Boolean).join(" ");
+
+  return (
+    <div
+      className={classes}
+      data-node-id={id}
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        beginEdit();
+      }}
+    >
+      {shape === "decision" ? (
+        <svg className="dnode-diamond" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polygon
+            points="50,0.8 99.2,50 50,99.2 0.8,50"
+            fill="var(--node-bg)"
+            stroke="var(--node-border)"
+            strokeWidth={1.5}
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      ) : null}
+
+      {editing ? (
+        <textarea
+          ref={textareaRef}
+          className="dnode-input nodrag nopan nowheel"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              finishEdit();
+            }
+            event.stopPropagation();
+          }}
+          onBlur={finishEdit}
+          onPointerDown={(event) => event.stopPropagation()}
+        />
+      ) : (
+        <span className="dnode-text">
+          {node.text || <span className="dnode-placeholder">双击输入文字</span>}
+        </span>
+      )}
+
+      {selected
+        ? SIDES.map((side) => (
+            <span
+              key={side}
+              className={`dnode-anchor dnode-anchor-${side}`}
+              title="拖动建立连线"
+              onPointerDown={(event) => data.onStartConnect(id, side, event)}
+            />
+          ))
+        : null}
+
+      <NodeResizer
+        isVisible={Boolean(selected) && !editing}
+        minWidth={SIZE_LIMITS.minW}
+        minHeight={SIZE_LIMITS.minH}
+        maxWidth={SIZE_LIMITS.maxW}
+        maxHeight={SIZE_LIMITS.maxH}
+        lineStyle={{ borderColor: "transparent" }}
+        handleStyle={{
+          width: 8,
+          height: 8,
+          borderRadius: 2,
+          background: "var(--node-bg)",
+          border: "1.5px solid var(--sel)"
+        }}
+        onResizeEnd={(_event, params) => data.onResize(id, params.width, params.height)}
+      />
+    </div>
+  );
+}
+
+export const NodeView = memo(NodeViewInner);

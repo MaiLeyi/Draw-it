@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noImplicitOverride": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "@drawit/core": ["packages/core/src/index.ts"],
+      "@drawit/layout": ["packages/layout/src/index.ts"],
+      "@drawit/renderer": ["packages/renderer/src/index.ts"],
+      "@drawit/ui": ["packages/ui/src/index.ts"]
+    }
+  }
+}

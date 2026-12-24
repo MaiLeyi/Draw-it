@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DrawIt · 编辑器风格稿</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+
+  :root {
+    --app-bg: #EFF0F3;
+    --panel: #FFFFFF;
+    --panel-2: #FAFAFB;
+    --canvas-bg: #FBFBFC;
+    --text: #14171A;
+    --muted: #6B7280;
+    --faint: #9AA1AB;
+    --line: rgba(20, 23, 26, .09);
+    --line-strong: rgba(20, 23, 26, .16);
+    --brand: #0AB861;
+    --brand-soft: #E9FBF1;
+    --dot: rgba(20, 23, 26, .13);
+    --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 8px 24px rgba(16, 24, 40, .07);
+    --shadow-lg: 0 12px 32px rgba(16, 24, 40, .12);
+  }
+
+  body[data-theme="dark"] {
+    --app-bg: #0D0E10;
+    --panel: #16181B;
+    --panel-2: #1B1E22;
+    --canvas-bg: #0F1113;
+    --text: #E7E9EC;
+    --muted: #98A0AA;
+    --faint: #6B7480;
+    --line: rgba(255, 255, 255, .08);
+    --line-strong: rgba(255, 255, 255, .16);
+    --brand: #32F08C;
+    --brand-soft: rgba(50, 240, 140, .12);
+    --dot: rgba(255, 255, 255, .10);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .35);
+    --shadow-lg: 0 16px 40px rgba(0, 0, 0, .5);
+  }
+
+  body {
+    font-family: -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    background: var(--app-bg);
+    color: var(--text);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button { font-family: inherit; font-size: inherit; color: inherit; cursor: pointer; }
+  svg { display: block; }
+
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    height: 52px;
+    flex: 0 0 52px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 12px 0 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    z-index: 20;
+  }
+
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: .2px; }
+  .brand-mark {
+    width: 22px; height: 22px; border-radius: 6px;
+    background: var(--brand);
+    display: grid; place-items: center;
+  }
+  .brand-mark svg { width: 13px; height: 13px; stroke: #04250F; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .doctitle {
+    display: flex; align-items: center; gap: 6px;
+    padding-left: 14px; margin-left: 2px;
+    border-left: 1px solid var(--line);
+    color: var(--text); font-weight: 500;
+  }
+  .doctitle .sep { color: var(--faint); }
+  .doctitle .muted { color: var(--muted); font-weight: 400; }
+  .dirty { width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+
+  .tools { display: flex; align-items: center; gap: 2px; margin-left: 8px; }
+  .tool {
+    width: 32px; height: 32px; border: 0; border-radius: 7px; background: transparent;
+    display: grid; place-items: center; color: var(--muted);
+  }
+  .tool:hover { background: var(--panel-2); color: var(--text); }
+  .tool.on { background: var(--brand-soft); color: var(--brand); }
+  .tool svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+  .tool-sep { width: 1px; height: 18px; background: var(--line); margin: 0 6px; }
+
+  .topright { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .btn {
+    height: 30px; padding: 0 12px; border-radius: 7px;
+    border: 1px solid var(--line-strong); background: transparent; color: var(--text);
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .btn:hover { background: var(--panel-2); }
+  .btn.primary {
+    background: var(--brand); border-color: transparent; color: #04250F; font-weight: 600;
+  }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  @media (max-width: 1080px) {
+    .doctitle { display: none; }
+  }
+
+  /* ---------- workspace ---------- */
+  .workspace { flex: 1; display: flex; min-height: 0; }
+
+  .palette, .inspector {
+    background: var(--panel);
+    flex: 0 0 auto;
+    overflow-y: auto;
+    padding: 14px 12px;
+  }
+  .palette { width: 188px; border-right: 1px solid var(--line); }
+  .inspector { width: 254px; border-left: 1px solid var(--line); }
+
+  .sec-label {
+    font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase;
+    color: var(--faint); margin: 4px 4px 10px;
+  }
+  .sec-label + .sec-label, .shape-grid + .sec-label { margin-top: 20px; }
+
+  .shape-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .shape-btn {
+    border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px;
+    padding: 9px 4px 7px; display: flex; flex-direction: column; align-items: center; gap: 5px;
+    color: var(--muted); font-size: 11px;
+  }
+  .shape-btn:hover { border-color: var(--line-strong); color: var(--text); }
+  .shape-btn.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+  .shape-btn svg { width: 30px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+
+  /* ---------- canvas ---------- */
+  .canvas {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    background: var(--canvas-bg);
+    overflow: hidden;
+  }
+  .stage-wrap {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+  }
+  .stage {
+    position: relative;
+    width: 1120px; height: 600px;
+    flex: 0 0 auto;
+    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.1px);
+    background-size: 22px 22px;
+    background-position: 0 0;
+    transform-origin: center center;
+
+    --node-bg: #FFFFFF;
+    --node-head: #F7F8FA;
+    --node-border: #D5DAE1;
+    --node-text: #1F2937;
+    --edge: #9AA6B4;
+    --sel: #0AB861;
+  }
+
+  body[data-theme="dark"] .stage {
+    --node-bg: #1D2024;
+    --node-head: #23272D;
+    --node-border: #3A4048;
+    --node-text: #E3E6EA;
+    --edge: #5B636D;
+    --sel: #32F08C;
+  }
+
+  .stage[data-skin="blue"] {
+    --node-bg: #F6FAFF; --node-head: #E4EEFF; --node-border: #8FB8F5;
+    --node-text: #12356E; --edge: #6E9EE6; --sel: #2563EB;
+  }
+  body[data-theme="dark"] .stage[data-skin="blue"] {
+    --node-bg: #131A26; --node-head: #1A2436; --node-border: #2F4E7D;
+    --node-text: #CFE0FF; --edge: #4A7099; --sel: #60A5FA;
+  }
+
+  .stage[data-skin="ink"] {
+    --node-bg: #FFFFFF; --node-head: #F3F4F5; --node-border: #1F2937;
+    --node-text: #111827; --edge: #6B7280; --sel: #111827;
+  }
+  body[data-theme="dark"] .stage[data-skin="ink"] {
+    --node-bg: #101214; --node-head: #1B1E22; --node-border: #B9C0C8;
+    --node-text: #F2F4F7; --edge: #8A929C; --sel: #E7E9EC;
+  }
+
+  .edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .edge { fill: none; stroke: var(--edge); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .edge.sel { stroke: var(--sel); stroke-width: 2; }
+
+  .group-label {
+    position: absolute;
+    font-size: 11px; font-weight: 600; letter-spacing: .5px;
+    color: var(--node-text); opacity: .45;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .group-label::before {
+    content: ""; width: 12px; height: 2px; border-radius: 2px; background: currentColor; opacity: .8;
+  }
+
+  .node {
+    position: absolute;
+    background: var(--node-bg);
+    border: 1.5px solid var(--node-border);
+    color: var(--node-text);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center;
+    font-size: 13px; line-height: 1.35;
+    padding: 0 14px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+    user-select: none;
+    transition: box-shadow .12s ease, border-color .12s ease;
+  }
+  .node.pill { border-radius: 999px; }
+  .node.sel {
+    border-color: var(--sel);
+    box-shadow: 0 0 0 2px var(--sel), 0 8px 20px rgba(16, 24, 40, .10);
+  }
+
+  .anc {
+    position: absolute; width: 9px; height: 9px; border-radius: 50%;
+    background: #fff; border: 1.5px solid var(--sel);
+    display: none;
+  }
+  .node.sel .anc { display: block; }
+  .anc.t { left: 50%; top: -5px; margin-left: -4.5px; }
+  .anc.b { left: 50%; bottom: -5px; margin-left: -4.5px; }
+  .anc.l { top: 50%; left: -5px; margin-top: -4.5px; }
+  .anc.r { top: 50%; right: -5px; margin-top: -4.5px; }
+
+  .node.diamond {
+    border-radius: 10px;
+    transform: rotate(45deg);
+    padding: 0;
+  }
+  .node.diamond > span { transform: rotate(-45deg); font-size: 12.5px; }
+
+  /* ER card */
+  .node.er {
+    display: block; padding: 0; overflow: hidden; border-radius: 10px; text-align: left;
+  }
+  .er-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 12px; background: var(--node-head);
+    border-bottom: 1px solid var(--node-border);
+    font-weight: 600; font-size: 13px;
+  }
+  .er-head em { font-style: normal; font-size: 10px; font-weight: 500; letter-spacing: .5px; opacity: .55; text-transform: uppercase; }
+  .er-row {
+    display: flex; align-items: center; gap: 8px;
+    height: 26px; padding: 0 12px; font-size: 12px;
+  }
+  .er-row + .er-row { border-top: 1px solid rgba(128, 138, 150, .16); }
+  .k {
+    font-size: 9px; font-weight: 700; letter-spacing: .3px;
+    padding: 1px 4px; border-radius: 3px; border: 1px solid currentColor;
+    opacity: .85; flex: 0 0 auto;
+  }
+  .k.pk { color: var(--sel); border-color: var(--sel); }
+  .k.fk { opacity: .5; border-style: dashed; }
+  .col { flex: 1; font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11.5px; letter-spacing: -.1px; }
+  .type { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 10.5px; opacity: .5; }
+
+  .cap {
+    position: absolute; height: 20px; padding: 0 7px; border-radius: 999px;
+    background: var(--node-bg); border: 1px solid var(--node-border);
+    color: var(--node-text); font-size: 10.5px; font-weight: 600;
+    display: flex; align-items: center; letter-spacing: .3px;
+  }
+
+  /* canvas overlays */
+  .zoom {
+    position: absolute; left: 16px; bottom: 16px;
+    display: flex; align-items: center; gap: 2px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 3px; box-shadow: var(--shadow);
+  }
+  .zoom button { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); display: grid; place-items: center; }
+  .zoom button:hover { background: var(--panel-2); color: var(--text); }
+  .zoom span { min-width: 44px; text-align: center; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .minimap {
+    position: absolute; right: 16px; bottom: 16px;
+    width: 148px; height: 92px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; box-shadow: var(--shadow); overflow: hidden;
+  }
+  .minimap i { position: absolute; display: block; border-radius: 2px; background: var(--edge); opacity: .45; }
+  .minimap .vp {
+    position: absolute; left: 12px; top: 10px; width: 96px; height: 66px;
+    border: 1.5px solid var(--brand); border-radius: 4px; background: var(--brand-soft); opacity: .9;
+  }
+
+  /* ---------- inspector ---------- */
+  .insp-head {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 600; margin: 2px 2px 14px;
+  }
+  .chip {
+    font-size: 10px; font-weight: 600; letter-spacing: .4px;
+    padding: 2px 6px; border-radius: 4px;
+    background: var(--brand-soft); color: var(--brand);
+  }
+  .chip.muted { background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+
+  .field { margin-bottom: 14px; }
+  .f-label { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+  .input {
+    width: 100%; height: 30px; padding: 0 10px;
+    border: 1px solid var(--line-strong); border-radius: 7px;
+    background: var(--panel-2); color: var(--text);
+    font-family: inherit; font-size: 12.5px; outline: none;
+  }
+  .input:focus { border-color: var(--brand); background: var(--panel); }
+
+  .seg { display: flex; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; }
+  .seg button { flex: 1; height: 28px; border: 0; background: transparent; color: var(--muted); font-size: 12px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+
+  .swatch-row { display: flex; gap: 8px; align-items: center; }
+  .sw { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--c); cursor: pointer; }
+  .sw.on { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+  .divider { height: 1px; background: var(--line); margin: 18px 0; }
+
+  .skin-row { display: flex; gap: 6px; }
+  .skin {
+    flex: 1; border: 1px solid var(--line-strong); border-radius: 8px;
+    background: var(--panel-2); padding: 6px 4px 5px;
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    font-size: 11px; color: var(--muted);
+  }
+  .skin:hover { border-color: var(--line-strong); color: var(--text); }
+  .skin.on { border-color: var(--brand); color: var(--brand); }
+  .skin-preview { width: 100%; height: 26px; border-radius: 5px; position: relative; overflow: hidden; border: 1px solid rgba(0,0,0,.08); }
+  .skin-preview::after {
+    content: ""; position: absolute; left: 6px; top: 7px; width: 22px; height: 12px;
+    border-radius: 3px; background: var(--p-fill); border: 1.5px solid var(--p-line);
+  }
+  .p-default { --p-fill: #FFFFFF; --p-line: #0AB861; background: #F6F7F9; }
+  .p-blue { --p-fill: #EAF2FF; --p-line: #2563EB; background: #F3F8FF; }
+  .p-ink { --p-fill: #FFFFFF; --p-line: #1F2937; background: #F4F5F6; }
+
+  .note {
+    margin-top: 12px; padding: 9px 10px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px;
+    font-size: 11.5px; line-height: 1.55; color: var(--muted);
+  }
+
+  .meta-row { display: flex; justify-content: space-between; padding: 5px 2px; font-size: 12px; }
+  .meta-row span:first-child { color: var(--muted); }
+  .meta-row span:last-child { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 11.5px; }
+</style>
+</head>
+<body data-theme="light">
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 18 18"><path d="M3 14V6l6-3 6 3v8"/><path d="M7 14v-4h4v4"/></svg>
+      </span>
+      DrawIt
+    </div>
+
+    <div class="doctitle">
+      <span>订单审批流程</span>
+      <span class="dirty" title="有未保存的修改"></span>
+      <span class="sep">·</span>
+      <span class="muted">草稿</span>
+    </div>
+
+    <div class="tools">
+      <button class="tool on" data-tool="select" title="选择">
+        <svg viewBox="0 0 18 18"><path d="M4 2.5l9.5 6.6-4.3.7 2.2 4.6-1.9.9-2.2-4.6-3.3 2.9z"/></svg>
+      </button>
+      <button class="tool" data-tool="edge" title="连线">
+        <svg viewBox="0 0 18 18"><circle cx="4" cy="13" r="1.6"/><circle cx="14" cy="5" r="1.6"/><path d="M5.6 12.2c4 0 4.4-6.4 6.8-6.4"/></svg>
+      </button>
+      <button class="tool" data-tool="text" title="文本">
+        <svg viewBox="0 0 18 18"><path d="M4 4.5h10M9 4.5v10M7 14.5h4"/></svg>
+      </button>
+      <span class="tool-sep"></span>
+      <button class="tool" title="撤销">
+        <svg viewBox="0 0 18 18"><path d="M7 4.5L3.2 8.2 7 11.9"/><path d="M3.2 8.2h7.4a3.6 3.6 0 1 1 0 7.2H8"/></svg>
+      </button>
+      <button class="tool" title="重做">
+        <svg viewBox="0 0 18 18"><path d="M11 4.5l3.8 3.7L11 11.9"/><path d="M14.8 8.2H7.4a3.6 3.6 0 1 0 0 7.2H10"/></svg>
+      </button>
+    </div>
+
+    <div class="topright">
+      <button class="btn" id="themeBtn">
+        <svg viewBox="0 0 18 18"><path d="M11.6 3.2a5.4 5.4 0 1 0 3.2 8.2 4.4 4.4 0 0 1-3.2-8.2z"/></svg>
+        <span id="themeLabel">深色</span>
+      </button>
+      <button class="btn primary">
+        <svg viewBox="0 0 18 18"><path d="M9 3v8"/><path d="M6 6l3-3 3 3"/><path d="M4.5 12.5v2h9v-2"/></svg>
+        导出
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+
+    <aside class="palette">
+      <div class="sec-label">流程图形状</div>
+      <div class="shape-grid">
+        <button class="shape-btn on">
+          <svg viewBox="0 0 30 22"><rect x="3" y="5" width="24" height="12" rx="1.5"/></svg>
+          矩形
+        </button>
+        <button class="shape-btn">
+          <svg viewBox="0 0 30 22"><rect x="3" y="5" width="24" height="12" rx="6"/></svg>
+          圆角
+        </button>
+        <button class="shape-btn">
+          <svg viewBox="0 0 30 22"><path d="M15 3l12 8-12 8-12-8z"/></svg>
+          判断
+        </button>
+        <button class="shape-btn">
+          <svg viewBox="0 0 30 22"><ellipse cx="15" cy="11" rx="12" ry="7"/></svg>
+          起止
+        </button>
+        <button class="shape-btn">
+          <svg viewBox="0 0 30 22"><path d="M6 6h18M6 11h12M6 16h8"/></svg>
+          文本
+        </button>
+        <button class="shape-btn">
+          <svg viewBox="0 0 30 22"><path d="M15 4v14M4 11h22"/></svg>
+          连接点
+        </button>
+      </div>
+
+      <div class="sec-label">数据模型</div>
+      <div class="shape-grid">
+        <button class="shape-btn">
+          <svg viewBox="0 0 30 22"><rect x="3" y="4" width="24" height="14" rx="1.5"/><path d="M3 8.5h24"/></svg>
+          实体
+        </button>
+        <button class="shape-btn">
+          <svg viewBox="0 0 30 22"><rect x="3" y="4" width="24" height="14" rx="1.5"/><path d="M7 11h10M7 15h6"/></svg>
+          视图
+        </button>
+      </div>
+    </aside>
+
+    <main class="canvas">
+      <div class="stage-wrap" id="stageWrap">
+        <div class="stage" id="stage" data-skin="default">
+
+          <svg class="edges" viewBox="0 0 1120 600">
+            <defs>
+              <marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+                <path d="M1 1 L7 4 L1 7 Z" fill="var(--edge)"/>
+              </marker>
+              <marker id="arSel" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+                <path d="M1 1 L7 4 L1 7 Z" fill="var(--sel)"/>
+              </marker>
+            </defs>
+
+            <!-- flow -->
+            <path class="edge" d="M140 108 H184" marker-end="url(#ar)"/>
+            <path class="edge sel" d="M336 108 H384" marker-end="url(#arSel)"/>
+            <path class="edge" d="M498 108 C520 108 520 80 542 80" marker-end="url(#ar)"/>
+            <path class="edge" d="M443 163 C500 163 500 150 542 150" marker-end="url(#ar)"/>
+            <path class="edge" d="M678 80 H722" marker-end="url(#ar)"/>
+
+            <!-- ER -->
+            <path class="edge" d="M320 400 C360 400 360 433 400 433" marker-end="url(#ar)"/>
+            <path class="edge" d="M660 433 C700 433 700 470 740 470" marker-end="url(#ar)"/>
+          </svg>
+
+          <div class="group-label" style="left:48px;top:14px;">流程图</div>
+
+          <div class="node pill" style="left:48px;top:88px;width:92px;height:40px;">开始</div>
+
+          <div class="node sel" style="left:188px;top:82px;width:148px;height:52px;">
+            提交申请
+            <i class="anc t"></i><i class="anc r"></i><i class="anc b"></i><i class="anc l"></i>
+          </div>
+
+          <div class="node diamond" style="left:388px;top:53px;width:110px;height:110px;">
+            <span>是否通过</span>
+          </div>
+
+          <div class="node" style="left:546px;top:58px;width:132px;height:44px;">审批通过</div>
+          <div class="node" style="left:546px;top:128px;width:132px;height:44px;">退回修改</div>
+          <div class="node pill" style="left:726px;top:60px;width:84px;height:40px;">结束</div>
+
+          <div class="group-label" style="left:60px;top:290px;">ER 图 · 实体关系</div>
+
+          <div class="node er" style="left:60px;top:330px;width:260px;">
+            <div class="er-head"><span>users</span><em>entity</em></div>
+            <div class="er-row"><b class="k pk">PK</b><span class="col">id</span><span class="type">INT</span></div>
+            <div class="er-row"><span class="col">email</span><span class="type">VARCHAR(120)</span></div>
+            <div class="er-row"><span class="col">name</span><span class="type">VARCHAR(64)</span></div>
+            <div class="er-row"><span class="col">created_at</span><span class="type">TIMESTAMP</span></div>
+          </div>
+
+          <div class="node er" style="left:400px;top:350px;width:260px;">
+            <div class="er-head"><span>orders</span><em>entity</em></div>
+            <div class="er-row"><b class="k pk">PK</b><span class="col">id</span><span class="type">BIGINT</span></div>
+            <div class="er-row"><b class="k fk">FK</b><span class="col">user_id</span><span class="type">INT</span></div>
+            <div class="er-row"><span class="col">amount</span><span class="type">DECIMAL(10,2)</span></div>
+            <div class="er-row"><span class="col">status</span><span class="type">ENUM</span></div>
+            <div class="er-row"><span class="col">created_at</span><span class="type">TIMESTAMP</span></div>
+          </div>
+
+          <div class="node er" style="left:740px;top:400px;width:260px;">
+            <div class="er-head"><span>order_items</span><em>entity</em></div>
+            <div class="er-row"><b class="k pk">PK</b><span class="col">id</span><span class="type">BIGINT</span></div>
+            <div class="er-row"><b class="k fk">FK</b><span class="col">order_id</span><span class="type">BIGINT</span></div>
+            <div class="er-row"><span class="col">sku</span><span class="type">VARCHAR(48)</span></div>
+            <div class="er-row"><span class="col">qty</span><span class="type">INT</span></div>
+          </div>
+
+          <div class="cap" style="left:338px;top:366px;">1 : N</div>
+          <div class="cap" style="left:706px;top:400px;">1 : N</div>
+
+        </div>
+      </div>
+
+      <div class="zoom">
+        <button title="缩小">
+          <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 9h8"/></svg>
+        </button>
+        <span>100%</span>
+        <button title="放大">
+          <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M9 5v8M5 9h8"/></svg>
+        </button>
+      </div>
+
+      <div class="minimap">
+        <i style="left:10px;top:12px;width:14px;height:8px;"></i>
+        <i style="left:34px;top:12px;width:18px;height:8px;"></i>
+        <i style="left:64px;top:12px;width:14px;height:8px;"></i>
+        <i style="left:14px;top:48px;width:26px;height:12px;"></i>
+        <i style="left:58px;top:52px;width:26px;height:12px;"></i>
+        <i style="left:100px;top:56px;width:26px;height:12px;"></i>
+        <span class="vp"></span>
+      </div>
+    </main>
+
+    <aside class="inspector">
+      <div class="insp-head">节点属性 <span class="chip">矩形</span></div>
+
+      <div class="field">
+        <div class="f-label">文本</div>
+        <input class="input" value="提交申请">
+      </div>
+
+      <div class="field">
+        <div class="f-label">形状</div>
+        <div class="seg">
+          <button class="on">矩形</button>
+          <button>圆角</button>
+          <button>判断</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="f-label">描边</div>
+        <div class="swatch-row">
+          <i class="sw on" style="--c:#0AB861"></i>
+          <i class="sw" style="--c:#2563EB"></i>
+          <i class="sw" style="--c:#F59E0B"></i>
+          <i class="sw" style="--c:#6B7280"></i>
+          <i class="sw" style="--c:#111827"></i>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="insp-head">整图主题 <span class="chip muted">一键切换</span></div>
+      <div class="skin-row">
+        <button class="skin on" data-skin="default"><span class="skin-preview p-default"></span>默认</button>
+        <button class="skin" data-skin="blue"><span class="skin-preview p-blue"></span>蓝图</button>
+        <button class="skin" data-skin="ink"><span class="skin-preview p-ink"></span>墨线</button>
+      </div>
+      <div class="note">配色不写入文档。切主题只换渲染层样式表，节点数据一行都不变。</div>
+
+      <div class="divider"></div>
+
+      <div class="insp-head">布局 <span class="chip muted">结构层</span></div>
+      <div class="meta-row"><span>节点</span><span>18</span></div>
+      <div class="meta-row"><span>连线</span><span>23</span></div>
+      <div class="meta-row"><span>手动固定位置</span><span>6</span></div>
+      <div class="meta-row"><span>自动布局</span><span>elk · layered</span></div>
+      <div class="note">手动拖过的节点标记为 pinned，重新自动布局不会覆盖它们的位置。</div>
+    </aside>
+
+  </div>
+</div>
+
+<script>
+  (function () {
+    var stage = document.getElementById('stage');
+    var stageWrap = document.getElementById('stageWrap');
+    var STAGE_W = 1120;
+    var STAGE_H = 600;
+
+    function fit() {
+      var s = Math.min(stageWrap.clientWidth / STAGE_W, stageWrap.clientHeight / STAGE_H, 1);
+      s = Math.max(s, 0.35);
+      stage.style.transform = 'scale(' + s + ')';
+    }
+    window.addEventListener('resize', fit);
+    fit();
+
+    // node selection
+    var nodes = Array.prototype.slice.call(stage.querySelectorAll('.node'));
+    nodes.forEach(function (n) {
+      n.addEventListener('click', function (e) {
+        e.stopPropagation();
+        nodes.forEach(function (o) { o.classList.remove('sel'); });
+        n.classList.add('sel');
+      });
+    });
+    stage.addEventListener('click', function () {
+      nodes.forEach(function (o) { o.classList.remove('sel'); });
+    });
+
+    // toolbar
+    var tools = Array.prototype.slice.call(document.querySelectorAll('.tool[data-tool]'));
+    tools.forEach(function (t) {
+      t.addEventListener('click', function () {
+        tools.forEach(function (o) { o.classList.remove('on'); });
+        t.classList.add('on');
+      });
+    });
+
+    // shape palette
+    var shapeBtns = Array.prototype.slice.call(document.querySelectorAll('.shape-btn'));
+    shapeBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        shapeBtns.forEach(function (o) { o.classList.remove('on'); });
+        b.classList.add('on');
+      });
+    });
+
+    // seg control
+    Array.prototype.slice.call(document.querySelectorAll('.seg')).forEach(function (seg) {
+      var btns = Array.prototype.slice.call(seg.querySelectorAll('button'));
+      btns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          btns.forEach(function (o) { o.classList.remove('on'); });
+          b.classList.add('on');
+        });
+      });
+    });
+
+    // skin switching
+    var skins = Array.prototype.slice.call(document.querySelectorAll('.skin'));
+    skins.forEach(function (b) {
+      b.addEventListener('click', function () {
+        skins.forEach(function (o) { o.classList.remove('on'); });
+        b.classList.add('on');
+        stage.setAttribute('data-skin', b.getAttribute('data-skin'));
+      });
+    });
+
+    // theme switching
+    var themeBtn = document.getElementById('themeBtn');
+    var themeLabel = document.getElementById('themeLabel');
+    themeBtn.addEventListener('click', function () {
+      var next = document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.body.setAttribute('data-theme', next);
+      themeLabel.textContent = next === 'dark' ? '浅色' : '深色';
+    });
+  })();
+</script>
+</body>
+</html>

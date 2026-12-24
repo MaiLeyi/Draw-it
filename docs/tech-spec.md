@@ -143,6 +143,8 @@ interface RawFragments {             // 透传通道，图上不渲染
 
 **节点 id 规则**：数据模型图的表节点 id 为 `{schema}.{table}`，字段为其下级标识 `{schema}.{table}.{column}`。确定性 id 保证重复导入能对齐同一节点，保留位置与人工修改。通用图与树形图使用 uuid。
 
+> **M2 调整（2026-12-24）**：外键明细改存连线 `fkRefs`，`Column.fk` 不再写入文档；`Column.category` 不入库，渲染时由类型字符串推导；关系基数由连线 `cardinality` 承载。字段级标识只用于界面提示，不落盘。以 `docs/2026-12-24-datamodel-and-sql/spec.md` 第七节为准。
+
 ### 3.5 模板体系
 
 模板分两个维度，互不引用。

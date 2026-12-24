@@ -38,6 +38,9 @@ interface EdgeLayerProps {
     end: "from" | "to",
     target: { nodeId: string; port: PortSide }
   ) => void;
+  focus: { active: boolean; nodeIds: Set<string>; edgeIds: Set<string> };
+  onHoverEdge: (id: string | null) => void;
+  onFkMapping?: (edgeId: string) => void;
 }
 
 interface Rect {
@@ -78,7 +81,7 @@ interface HandleDrag {
 }
 
 export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
-  const { doc, selectedEdgeId, onSelectEdge, onWaypoints, onEditLabel, connecting, guides, livePositions, dark, onLabelPlace, connectTargetId, onReconnect } = props;
+  const { doc, selectedEdgeId, onSelectEdge, onWaypoints, onEditLabel, connecting, guides, livePositions, dark, onLabelPlace, connectTargetId, onReconnect, focus, onHoverEdge, onFkMapping } = props;
   const nodes = useNodes<FlowNode>();
   const { screenToFlowPosition } = useReactFlow();
   const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
@@ -243,7 +246,11 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     setHandleGuides({ x: [], y: [] });
   };
 
+  const selectedEdge = doc.structure.edges.find((edge) => edge.id === selectedEdgeId);
+  const selectedRoute = selectedEdge ? routed.get(selectedEdge.id) : undefined;
+
   return (
+    <>
     <svg
       className="edge-layer"
       style={{
@@ -319,6 +326,8 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
         if (!route) return null;
         const selected = selectedEdgeId === edge.id;
         const hovered = hoveredEdge === edge.id;
+        const inFocus = focus.active && focus.edgeIds.has(edge.id);
+        const dimmed = focus.active && !inFocus;
         const sourceScheme = schemeColors(
           doc.structure.nodes.find((node) => node.id === edge.from.node)?.colorSchemeId ??
             doc.colorSchemeId,
@@ -349,29 +358,44 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
               : [route.labelPoint];
         const showHandles = selected || hovered;
         return (
-          <g key={edge.id} className="edge-item" data-edge-id={edge.id}>
+          <g
+            key={edge.id}
+            className="edge-item"
+            data-edge-id={edge.id}
+            opacity={dimmed ? 0.4 : 1}
+          >
             <path
               d={route.path}
               fill="none"
               stroke="transparent"
               strokeWidth={14}
               style={{ pointerEvents: "stroke", cursor: "pointer" }}
-              onPointerEnter={() => setHoveredEdge(edge.id)}
-              onPointerLeave={() => setHoveredEdge((current) => (current === edge.id ? null : current))}
+              onPointerEnter={() => {
+                setHoveredEdge(edge.id);
+                onHoverEdge(edge.id);
+              }}
+              onPointerLeave={() => {
+                setHoveredEdge((current) => (current === edge.id ? null : current));
+                onHoverEdge(null);
+              }}
               onClick={(event) => {
                 event.stopPropagation();
                 onSelectEdge(edge.id);
               }}
               onDoubleClick={(event) => {
                 event.stopPropagation();
+                if (edge.kind === "fk" && onFkMapping) {
+                  onFkMapping(edge.id);
+                  return;
+                }
                 onEditLabel(edge.id, labelPoint);
               }}
             />
             <path
               d={route.path}
               fill="none"
-              stroke={stroke}
-              strokeWidth={selected ? 2.2 : hovered ? 2 : 1.6}
+              stroke={selected ? "var(--sel)" : stroke}
+              strokeWidth={selected ? 2.2 : inFocus ? 2.6 : hovered ? 2 : 1.6}
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeDasharray={edge.dashed ? "6 5" : undefined}
@@ -388,9 +412,17 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
                 style={{ pointerEvents: "all", cursor: "grab" }}
                 onDoubleClick={(event) => {
                   event.stopPropagation();
+                  if (edge.kind === "fk" && onFkMapping) {
+                    onFkMapping(edge.id);
+                    return;
+                  }
                   onEditLabel(edge.id, labelPoint);
                 }}
-                onPointerEnter={() => setHoveredEdge(edge.id)}
+                onPointerEnter={() => {
+                  setHoveredEdge(edge.id);
+                  onHoverEdge(edge.id);
+                }}
+                onPointerLeave={() => onHoverEdge(null)}
                 onPointerDown={(event) => {
                   if (event.button !== 0) return;
                   event.stopPropagation();
@@ -697,5 +729,32 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
         );
       })}
     </svg>
+    {selectedRoute && selectedEdge ? (
+      <svg
+        className="edge-overlay"
+        style={{
+          position: "absolute",
+          left: 0,
+          top: 0,
+          width: 1,
+          height: 1,
+          overflow: "visible",
+          pointerEvents: "none",
+          zIndex: 1000
+        }}
+      >
+        <path
+          d={selectedRoute.path}
+          fill="none"
+          stroke="var(--sel)"
+          strokeWidth={2.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={selectedEdge.dashed ? "6 5" : undefined}
+          markerEnd={selectedEdge.arrow === false ? undefined : "url(#drawit-arrow-sel)"}
+        />
+      </svg>
+    ) : null}
+    </>
   );
 }

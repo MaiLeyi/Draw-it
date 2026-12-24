@@ -5,4 +5,6 @@ export * from "./templates";
 export * from "./schemes";
 export * from "./session";
 export * from "./commands";
+export * from "./datamodel";
+export * from "./datamodel-commands";
 export * from "./project";

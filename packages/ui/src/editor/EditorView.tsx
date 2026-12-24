@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  applyImport,
+  cloneDoc,
   COLOR_SCHEMES,
+  createDoc,
   DocSession,
+  docDefaultSchema,
+  docDialect,
+  docViewMode,
+  entityNodes,
   groupNodes,
+  isEntityNode,
   moveNodes,
   nodeSize,
   setColorScheme,
@@ -10,6 +18,7 @@ import {
   schemeColors,
   ungroup,
   type DiagramDoc,
+  type ImportedEntity,
   type RecentProject
 } from "@drawit/core";
 import { runLayout } from "@drawit/layout";
@@ -28,6 +37,7 @@ import {
   IconLink,
   IconCursor,
   IconRedo,
+  IconSearch,
   IconTextTool,
   IconUndo,
   IconMoon,
@@ -35,6 +45,10 @@ import {
 } from "../icons";
 import { Palette } from "./Palette";
 import { Inspector } from "./Inspector";
+import { ImportDdlDialog, type ImportApplyOptions } from "./ImportDdlDialog";
+import { ExportDdlDialog } from "./ExportDdlDialog";
+import { EntitySearch } from "./EntitySearch";
+import { FkMappingEditor } from "./EntityInspector";
 import { ProjectSwitcher } from "../project/ProjectSwitcher";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -57,6 +71,9 @@ export interface EditorViewProps {
   onSave: (doc: DiagramDoc) => Promise<void>;
   onThumbnail?: (svg: string) => void;
   onExportPng: (dataUrl: string, title: string) => Promise<void>;
+  onExportSql: (sql: string, title: string) => Promise<string | void>;
+  onCreateImportedDoc: (doc: DiagramDoc, title: string) => Promise<void>;
+  onRevealSql?: (filePath: string) => void;
   onDirtyChange: (dirty: boolean) => void;
 }
 
@@ -70,8 +87,16 @@ export function EditorView(props: EditorViewProps): JSX.Element {
   const [tool, setTool] = useState<Tool>("select");
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [layoutBusy, setLayoutBusy] = useState(false);
-  const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
+  const [toast, setToast] = useState<{
+    text: string;
+    error?: boolean;
+    action?: { label: string; onClick: () => void };
+  } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [exportDdlOpen, setExportDdlOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [fkMappingEdgeId, setFkMappingEdgeId] = useState<string | null>(null);
   const [beautifyOpen, setBeautifyOpen] = useState(false);
   const [beautifyScope, setBeautifyScope] = useState<"all" | "selection">("all");
   const [exportScope, setExportScope] = useState<"all" | "selection">("all");
@@ -87,10 +112,13 @@ export function EditorView(props: EditorViewProps): JSX.Element {
   const canUndo = useSyncExternalStore(subscribe, () => session.canUndo);
   const canRedo = useSyncExternalStore(subscribe, () => session.canRedo);
 
-  const notify = useCallback((text: string, error = false) => {
-    setToast({ text, error });
-    window.setTimeout(() => setToast(null), 2200);
-  }, []);
+  const notify = useCallback(
+    (text: string, error = false, action?: { label: string; onClick: () => void }) => {
+      setToast({ text, error, action });
+      window.setTimeout(() => setToast(null), action ? 6000 : 2200);
+    },
+    []
+  );
 
   const save = useCallback(async () => {
     if (readOnly || savingRef.current) return;
@@ -217,6 +245,139 @@ export function EditorView(props: EditorViewProps): JSX.Element {
     [dark, doc, notify, props.onExportPng, selection.nodes]
   );
 
+  const handleImportApply = useCallback(
+    async (options: ImportApplyOptions) => {
+      if (readOnly) {
+        notify("当前为只读模式，无法导入", true);
+        return;
+      }
+      const input = {
+        entities: options.result.tables as ImportedEntity[],
+        relations: options.result.relations,
+        removeMissing: options.removeMissing,
+        removeKeys: options.removeKeys,
+        keepLocal: options.keepLocal,
+        defaultSchema: docDefaultSchema(session.doc),
+        dialect: options.dialect,
+        unrecognized: options.dropUnrecognized ? undefined : options.unrecognized,
+        dropUnrecognized: options.dropUnrecognized
+      };
+
+      // 通用文档：导入后新建数据库图文档，当前文档保持不变
+      if (session.doc.kind !== "datamodel") {
+        const title = `${session.doc.title} 数据库图`;
+        const created = createDoc({
+          title,
+          kind: "datamodel",
+          preset: "database",
+          structure: { nodes: [], edges: [], groups: [] },
+          positions: {}
+        });
+        const result = applyImport(created, input);
+        if (result.added > 0) {
+          const layout = await runLayout({
+            nodes: created.structure.nodes.map((node) => ({ id: node.id, ...nodeSize(node) })),
+            edges: created.structure.edges.map((edge) => ({
+              from: edge.from.node,
+              to: edge.to.node
+            })),
+            pinned: [],
+            positions: created.layout.positions
+          });
+          for (const [id, position] of Object.entries(layout.positions)) {
+            created.layout.positions[id] = {
+              x: Math.round(position.x),
+              y: Math.round(position.y)
+            };
+          }
+        }
+        await props.onCreateImportedDoc(created, title);
+        setImportOpen(false);
+        notify(`已新建数据库图并导入 ${result.added} 张表`);
+        return;
+      }
+
+      const next = cloneDoc(session.doc);
+      const beforeIds = new Set(session.doc.structure.nodes.map((node) => node.id));
+      const result = applyImport(next, input);
+      if (result.added > 0) {
+        const layout = await runLayout({
+          nodes: next.structure.nodes.map((node) => ({ id: node.id, ...nodeSize(node) })),
+          edges: next.structure.edges.map((edge) => ({ from: edge.from.node, to: edge.to.node })),
+          pinned: Array.from(beforeIds),
+          positions: next.layout.positions
+        });
+        for (const [id, position] of Object.entries(layout.positions)) {
+          if (!beforeIds.has(id)) {
+            next.layout.positions[id] = {
+              x: Math.round(position.x),
+              y: Math.round(position.y)
+            };
+          }
+        }
+      }
+      session.commit((draft) => {
+        draft.structure = next.structure;
+        draft.layout.positions = next.layout.positions;
+        draft.meta = next.meta;
+      });
+      setImportOpen(false);
+      window.requestAnimationFrame(() => canvasRef.current?.fitView());
+      const parts = [`已导入 新增 ${result.added} · 更新 ${result.updated}`];
+      if (result.removed > 0) parts.push(`删除 ${result.removed}`);
+      notify(parts.join(" · "), false, {
+        label: "撤销",
+        onClick: () => {
+          session.undo();
+          notify("已撤销导入");
+        }
+      });
+    },
+    [notify, props.onCreateImportedDoc, readOnly, session]
+  );
+
+  const copySql = useCallback(
+    (sql: string) => {
+      void navigator.clipboard
+        ?.writeText(sql)
+        .then(() => notify("已复制到剪贴板"))
+        .catch(() => notify("复制失败：剪贴板不可用", true));
+    },
+    [notify]
+  );
+
+  const saveSql = useCallback(
+    async (sql: string, title: string) => {
+      try {
+        const filePath = await props.onExportSql(sql, title);
+        if (!filePath) {
+          notify("已保存 .sql 文件");
+          return;
+        }
+        notify(
+          `已保存到 ${filePath}`,
+          false,
+          props.onRevealSql
+            ? { label: "在 Finder 中显示", onClick: () => props.onRevealSql?.(filePath) }
+            : undefined
+        );
+      } catch (caught) {
+        const message = (caught as Error).message;
+        if (message.includes("已取消")) return;
+        notify(`导出失败：${message}`, true);
+      }
+    },
+    [notify, props.onExportSql, props.onRevealSql]
+  );
+
+  const switchViewMode = useCallback(
+    (mode: "logical" | "physical") => {
+      if (readOnly || docViewMode(session.doc) === mode) return;
+      session.updateMeta({ viewMode: mode });
+    },
+    [readOnly, session]
+  );
+
   const handleBack = useCallback(async () => {
     await save();
     props.onBack();
@@ -233,6 +394,7 @@ export function EditorView(props: EditorViewProps): JSX.Element {
       ) {
         return;
       }
+      if (target?.closest(".entity-card")) return;
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
       const canvas = canvasRef.current;
@@ -240,6 +402,13 @@ export function EditorView(props: EditorViewProps): JSX.Element {
       if (mod && key === "s") {
         event.preventDefault();
         void save();
+        return;
+      }
+      if (mod && key === "f") {
+        if (session.doc.kind === "datamodel" && entityNodes(session.doc).length > 0) {
+          event.preventDefault();
+          setSearchOpen(true);
+        }
         return;
       }
       if (mod && key === "z") {
@@ -336,6 +505,19 @@ export function EditorView(props: EditorViewProps): JSX.Element {
           setExportOpen(false);
           return;
         }
+        if (fkMappingEdgeId) {
+          setFkMappingEdgeId(null);
+          return;
+        }
+        if (searchOpen) {
+          setSearchOpen(false);
+          return;
+        }
+        if (importOpen || exportDdlOpen) {
+          setImportOpen(false);
+          setExportDdlOpen(false);
+          return;
+        }
         canvas?.clearSelection();
         return;
       }
@@ -357,7 +539,20 @@ export function EditorView(props: EditorViewProps): JSX.Element {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [doLayout, doc, exportOpen, handleBack, props, save, selection.nodes, session]);
+  }, [
+    doLayout,
+    doc,
+    exportOpen,
+    exportDdlOpen,
+    fkMappingEdgeId,
+    handleBack,
+    importOpen,
+    props,
+    save,
+    searchOpen,
+    selection.nodes,
+    session
+  ]);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -377,6 +572,15 @@ export function EditorView(props: EditorViewProps): JSX.Element {
           break;
         case "layout":
           void doLayout();
+          break;
+        case "import-ddl":
+          if (!readOnly) setImportOpen(true);
+          break;
+        case "export-ddl":
+          if (session.doc.kind === "datamodel") setExportDdlOpen(true);
+          break;
+        case "find-table":
+          if (session.doc.kind === "datamodel") setSearchOpen(true);
           break;
         case "new-file":
           void handleBack().then(() => props.onNewFile());
@@ -475,6 +679,59 @@ export function EditorView(props: EditorViewProps): JSX.Element {
         </div>
 
         <div className="topright">
+          {doc.kind === "datamodel" ? (
+            <div className="seg view-mode-switch" title="切换渲染密度，不修改数据">
+              <button
+                type="button"
+                className={docViewMode(doc) === "logical" ? "on" : ""}
+                onClick={() => switchViewMode("logical")}
+              >
+                逻辑
+              </button>
+              <button
+                type="button"
+                className={docViewMode(doc) === "physical" ? "on" : ""}
+                onClick={() => switchViewMode("physical")}
+              >
+                物理
+              </button>
+            </div>
+          ) : null}
+          {doc.kind === "datamodel" ? (
+            <>
+              <button
+                type="button"
+                className="btn"
+                title="查找表（Cmd/Ctrl+F）"
+                onClick={() => setSearchOpen(true)}
+              >
+                <IconSearch />
+                查找表
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={readOnly || entityNodes(doc).length === 0}
+                title={entityNodes(doc).length === 0 ? "当前文档没有可导出的表" : "导出 DDL"}
+                onClick={() => setExportDdlOpen(true)}
+              >
+                导出 DDL
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            className="btn"
+            disabled={readOnly}
+            title={
+              doc.kind === "datamodel"
+                ? "导入 DDL"
+                : "导入 DDL 会新建一个数据库图文档，当前文档不变"
+            }
+            onClick={() => setImportOpen(true)}
+          >
+            导入 DDL
+          </button>
           <button
             type="button"
             className="btn"
@@ -620,6 +877,7 @@ export function EditorView(props: EditorViewProps): JSX.Element {
 
       <div className="editor">
         <Palette
+          kind={doc.kind}
           tool={tool}
           onToolChange={setTool}
           onAddShape={(type) => {
@@ -641,18 +899,91 @@ export function EditorView(props: EditorViewProps): JSX.Element {
             session.updateViewport(viewport);
           }}
           onSelectionChange={setSelection}
+          onNotice={notify}
+          onImportDdl={() => setImportOpen(true)}
+          onFkMapping={(edgeId) => setFkMappingEdgeId(edgeId)}
         />
         <Inspector
           doc={doc}
           selection={selection}
           dark={dark}
           onCommit={commit}
+          onNotice={notify}
           onDeleteSelection={() => canvasRef.current?.deleteSelection()}
           onDuplicateSelection={() => canvasRef.current?.duplicateSelection()}
         />
       </div>
 
-      {toast ? <div className={`toast ${toast.error ? "error" : ""}`}>{toast.text}</div> : null}
+      {toast ? (
+        <div className={`toast ${toast.error ? "error" : ""}`}>
+          <span>{toast.text}</span>
+          {toast.action ? (
+            <button type="button" className="toast-action" onClick={toast.action.onClick}>
+              {toast.action.label}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {searchOpen && doc.kind === "datamodel" ? (
+        <EntitySearch
+          doc={doc}
+          onClose={() => setSearchOpen(false)}
+          onLocate={(id) => canvasRef.current?.focusNode(id)}
+        />
+      ) : null}
+
+      {importOpen ? (
+        <ImportDdlDialog
+          doc={doc}
+          targetIsNewDoc={doc.kind !== "datamodel"}
+          onClose={() => setImportOpen(false)}
+          onApply={(options) => void handleImportApply(options)}
+        />
+      ) : null}
+
+      {exportDdlOpen && doc.kind === "datamodel" ? (
+        <ExportDdlDialog
+          doc={doc}
+          onClose={() => setExportDdlOpen(false)}
+          onCopy={copySql}
+          onSave={saveSql}
+          onLocateNode={(nodeId) => {
+            setExportDdlOpen(false);
+            canvasRef.current?.focusNode(nodeId);
+          }}
+          onFkMapping={(edgeId) => {
+            setExportDdlOpen(false);
+            setFkMappingEdgeId(edgeId);
+          }}
+        />
+      ) : null}
+
+      {fkMappingEdgeId
+        ? (() => {
+            const edge = doc.structure.edges.find((item) => item.id === fkMappingEdgeId);
+            if (!edge) return null;
+            return (
+              <div className="overlay fk-overlay" onClick={() => setFkMappingEdgeId(null)}>
+                <div className="fk-popover" onClick={(event) => event.stopPropagation()}>
+                  <div className="modal-head">
+                    <h2>外键映射</h2>
+                    <span className="spacer" />
+                    <button
+                      type="button"
+                      className="close"
+                      onClick={() => setFkMappingEdgeId(null)}
+                      aria-label="关闭"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <FkMappingEditor doc={doc} edge={edge} onCommit={commit} />
+                </div>
+              </div>
+            );
+          })()
+        : null}
     </div>
   );
 }

@@ -70,7 +70,9 @@ function NodeViewInner({ id, data, selected }: NodeProps<FlowNode>): JSX.Element
     );
   };
 
-  const classes = ["dnode", `dnode-${shape}`, selected ? "is-selected" : ""].filter(Boolean).join(" ");
+  const classes = ["dnode", `dnode-${shape}`, selected ? "is-selected" : "", data.dimmed ? "is-dimmed" : ""]
+    .filter(Boolean)
+    .join(" ");
   const style = {
     "--node-bg": colors.fill,
     "--node-border": colors.stroke,

@@ -23,18 +23,32 @@ import {
   addEdge,
   addNode,
   cloneValue,
+  createEntityAt,
+  createEntityNode,
   createShapeNode,
+  defaultColumn,
   deleteEdges,
   deleteNodes,
+  docDefaultSchema,
+  docDialect,
+  docViewMode,
   duplicateNodes,
+  entityCardSize,
+  entityNaturalKey,
+  fkColumnsOf,
+  isEntityNode,
   moveNodes,
   nodeSize,
+  renameColumn,
+  renameEntity,
   schemeColors,
   setEdgeLabelPlace,
   setEdgeWaypoints,
+  setFkRefs,
   setNodeSize,
   SHAPE_LABELS,
   snap,
+  suggestFkMapping,
   uid,
   updateEdge,
   type CommitOptions,
@@ -42,12 +56,14 @@ import {
   type DiagramEdge,
   type DiagramNode,
   type DocRecipe,
+  type EntityData,
   type Point,
   type PortSide,
   type ShapeType,
   type Viewport
 } from "@drawit/core";
 import { EdgeLayer, type ConnectingState } from "./EdgeLayer";
+import { EntityNode } from "./EntityNode";
 import { NodeView } from "./NodeView";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { nearestSide } from "../geometry";
@@ -63,6 +79,9 @@ export interface CanvasProps {
   onCommit: (recipe: DocRecipe, options?: CommitOptions) => void;
   onViewportChange: (viewport: Viewport) => void;
   onSelectionChange: (selection: Selection) => void;
+  onNotice?: (message: string, error?: boolean) => void;
+  onImportDdl?: () => void;
+  onFkMapping?: (edgeId: string) => void;
 }
 
 export interface CanvasHandle {
@@ -80,9 +99,10 @@ export interface CanvasHandle {
   paste: () => void;
   editSelectedText: () => void;
   hasSelection: () => boolean;
+  focusNode: (id: string) => void;
 }
 
-const nodeTypes = { dnode: NodeView };
+const nodeTypes = { dnode: NodeView, entity: EntityNode };
 
 interface Clipboard {
   nodes: DiagramNode[];
@@ -110,6 +130,20 @@ const QUICK_SHAPES: ShapeType[] = [
   "database",
   "gateway"
 ];
+
+function uniqueEntityTable(doc: DiagramDoc, base = "新建表"): { schema?: string; table: string } {
+  const schema = docDefaultSchema(doc);
+  const exists = (table: string) =>
+    doc.structure.nodes.some(
+      (node) =>
+        isEntityNode(node) &&
+        entityNaturalKey({ schema, table }) === node.id
+    );
+  if (!exists(base)) return { schema, table: base };
+  let index = 2;
+  while (exists(`${base}${index}`)) index += 1;
+  return { schema, table: `${base}${index}` };
+}
 
 function ShapeIcon({ type }: { type: ShapeType }): JSX.Element {
   if (type === "decision") {
@@ -208,6 +242,8 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
     y: number;
   } | null>(null);
   const [zoom, setZoom] = useState(doc.viewport.zoom);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
@@ -225,6 +261,83 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
   const commit = useCallback((recipe: DocRecipe, options?: CommitOptions) => {
     commitRef.current(recipe, options);
   }, []);
+
+  const notice = useCallback(
+    (message: string, error = false) => props.onNotice?.(message, error),
+    [props.onNotice]
+  );
+
+  const viewMode = docViewMode(doc);
+  const overview = zoom < 0.5;
+
+  /** 悬浮节点或连线时，高亮关联外键关系，其余淡化 */
+  const focus = useMemo(() => {
+    const nodeIds = new Set<string>();
+    const edgeIds = new Set<string>();
+    const center = hoveredNodeId ?? null;
+    if (center) {
+      nodeIds.add(center);
+      for (const edge of doc.structure.edges) {
+        if (edge.kind !== "fk") continue;
+        if (edge.from.node === center) {
+          edgeIds.add(edge.id);
+          nodeIds.add(edge.to.node);
+        } else if (edge.to.node === center) {
+          edgeIds.add(edge.id);
+          nodeIds.add(edge.from.node);
+        }
+      }
+      return { active: true, nodeIds, edgeIds };
+    }
+    if (hoveredEdgeId) {
+      const edge = doc.structure.edges.find((item) => item.id === hoveredEdgeId);
+      if (edge) {
+        nodeIds.add(edge.from.node);
+        nodeIds.add(edge.to.node);
+        edgeIds.add(edge.id);
+        return { active: true, nodeIds, edgeIds };
+      }
+    }
+    return { active: false, nodeIds, edgeIds };
+  }, [doc, hoveredEdgeId, hoveredNodeId]);
+
+  const renameEntitySafe = useCallback(
+    (nodeId: string, next: { schema?: string; table: string }) => {
+      const table = next.table.trim();
+      if (!table) {
+        notice("表名不能为空", true);
+        return false;
+      }
+      const key = entityNaturalKey({ schema: next.schema?.trim() || undefined, table });
+      if (doc.structure.nodes.some((node) => node.id !== nodeId && node.id === key)) {
+        notice(`已存在同名实体：${key}`, true);
+        return false;
+      }
+      commit((draft) => renameEntity(draft, nodeId, { schema: next.schema, table }));
+      return true;
+    },
+    [commit, doc, notice]
+  );
+
+  const renameColumnSafe = useCallback(
+    (nodeId: string, index: number, name: string) => {
+      const node = doc.structure.nodes.find((item) => item.id === nodeId);
+      if (!node || !isEntityNode(node)) return false;
+      const data = node.data;
+      const trimmed = name.trim();
+      if (!trimmed) {
+        notice("字段名不能为空", true);
+        return false;
+      }
+      if (data.columns.some((column, i) => i !== index && column.name === trimmed)) {
+        notice(`字段名已存在：${trimmed}`, true);
+        return false;
+      }
+      commit((draft) => renameColumn(draft, nodeId, index, trimmed));
+      return true;
+    },
+    [commit, doc, notice]
+  );
 
   const startConnect = useCallback(
     (nodeId: string, side: PortSide, event: React.PointerEvent) => {
@@ -264,7 +377,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
             nativeEvent.clientX - startScreen.x,
             nativeEvent.clientY - startScreen.y
           );
-          if (distance > 16) {
+          if (distance > 16 && doc.kind !== "datamodel") {
             setQuickAdd({
               screen: { x: nativeEvent.clientX, y: nativeEvent.clientY },
               flow: dropPoint,
@@ -278,9 +391,38 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         if (!targetNode) return;
         const targetRect = rectOfNode(targetNode);
         const toSide = nearestSide(targetRect, dropPoint);
+        const sourceNode = doc.structure.nodes.find((item) => item.id === nodeId);
+        const targetData = doc.structure.nodes.find((item) => item.id === targetId);
+        const fkPair =
+          isEntityNode(sourceNode) && isEntityNode(targetData)
+            ? { child: sourceNode.data, parent: targetData.data }
+            : null;
+        const matched = fkPair ? suggestFkMapping(fkPair.child, fkPair.parent) : [];
         commit((draft) => {
-          addEdge(draft, { from: nodeId, fromPort: side, to: targetId, toPort: toSide });
+          const edgeId = addEdge(draft, {
+            from: nodeId,
+            fromPort: side,
+            to: targetId,
+            toPort: toSide
+          });
+          if (!edgeId || !fkPair) return;
+          const edge = draft.structure.edges.find((item) => item.id === edgeId);
+          if (!edge) return;
+          edge.kind = "fk";
+          edge.fkRefs = matched;
+          const oneToOne =
+            matched.length > 0 &&
+            matched.every((ref) => {
+              const column = fkPair.child.columns.find((item) => item.name === ref.fromColumn);
+              return Boolean(column && (column.unique || column.pk));
+            });
+          edge.label = oneToOne ? "1:1" : "1:N";
         });
+        if (fkPair && matched.length > 0) {
+          notice(`已自动匹配 ${matched.length} 条字段映射，可在外键属性中修改`);
+        } else if (fkPair) {
+          notice("未自动匹配到字段映射，请在属性面板补充", true);
+        }
       };
 
       const cleanup = () => {
@@ -295,12 +437,21 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
       window.addEventListener("pointercancel", up);
       connectingCleanupRef.current = cleanup;
     },
-    [commit, rf]
+    [commit, doc, notice, rf]
   );
 
   const handleResize = useCallback(
     (nodeId: string, width: number, height: number) => {
-      commit((draft) => setNodeSize(draft, nodeId, { w: width, h: height }));
+      commit((draft) => {
+        const node = draft.structure.nodes.find((item) => item.id === nodeId);
+        if (!node) return;
+        if (isEntityNode(node)) {
+          const next = entityCardSize({ data: node.data, size: { w: width, h: height } });
+          setNodeSize(draft, nodeId, next);
+          return;
+        }
+        setNodeSize(draft, nodeId, { w: width, h: height });
+      });
     },
     [commit]
   );
@@ -315,21 +466,29 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         : new Set(previous.filter((node) => node.selected).map((node) => node.id));
       pendingSelectRef.current = null;
       return doc.structure.nodes.map((node) => {
-        const size = nodeSize(node);
+        const size = isEntityNode(node) ? entityCardSize(node) : nodeSize(node);
+        const kind = isEntityNode(node) ? "entity" : "dnode";
         const data: DNodeData = {
           node,
           width: size.w,
           height: size.h,
           editing: editingNodeId === node.id,
           colors: schemeColors(node.colorSchemeId ?? doc.colorSchemeId, dark),
+          viewMode,
+          overview,
+          dimmed: focus.active && !focus.nodeIds.has(node.id),
+          fkColumns: isEntityNode(node) ? Array.from(fkColumnsOf(doc, node.id)) : [],
           onCommit: commit,
           onStartConnect: startConnect,
           onEditingDone: handleEditingDone,
-          onResize: handleResize
+          onResize: handleResize,
+          onRenameEntity: renameEntitySafe,
+          onRenameColumn: renameColumnSafe,
+          onNotice: notice
         };
         return {
           id: node.id,
-          type: "dnode" as const,
+          type: kind,
           position: doc.layout.positions[node.id] ?? { x: 0, y: 0 },
           width: size.w,
           height: size.h,
@@ -338,7 +497,21 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         };
       });
     });
-  }, [doc, editingNodeId, commit, startConnect, handleEditingDone, handleResize, dark]);
+  }, [
+    doc,
+    editingNodeId,
+    commit,
+    startConnect,
+    handleEditingDone,
+    handleResize,
+    dark,
+    viewMode,
+    overview,
+    focus,
+    renameEntitySafe,
+    renameColumnSafe,
+    notice
+  ]);
 
   useEffect(() => {
     if (connectingCleanupRef.current) connectingCleanupRef.current();
@@ -470,6 +643,29 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
     [commit]
   );
 
+  const createEntity = useCallback(
+    (center: Point) => {
+      const dialect = docDialect(doc);
+      const { schema, table } = uniqueEntityTable(doc);
+      const data: EntityData = {
+        schema,
+        table,
+        dialect,
+        columns: [defaultColumn("id", dialect)]
+      };
+      const node = createEntityNode(data);
+      const size = nodeSize(node);
+      const position = {
+        x: snap(center.x - size.w / 2),
+        y: snap(center.y - size.h / 2)
+      };
+      pendingSelectRef.current = [node.id];
+      commit((draft) => createEntityAt(draft, data, position));
+      notice("已新建表，双击表头可改名");
+    },
+    [commit, doc, notice]
+  );
+
   const addShapeAtCenter = useCallback(
     (type: string) => {
       const rect = hostRef.current?.getBoundingClientRect();
@@ -479,9 +675,13 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
             y: rect.top + rect.height / 2
           })
         : { x: 200, y: 200 };
+      if (type === "entity" || doc.kind === "datamodel") {
+        createEntity(center);
+        return;
+      }
       createShape(type, center, type === "text");
     },
-    [createShape, rf]
+    [createEntity, createShape, doc.kind, rf]
   );
 
   const createQuickNode = useCallback(
@@ -647,13 +847,42 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
   const paste = useCallback(() => {
     const clip = clipboardRef.current;
     if (!clip || clip.nodes.length === 0) return;
+    let sourceNodes = clip.nodes;
+    if (doc.kind === "datamodel") {
+      sourceNodes = sourceNodes.filter(isEntityNode);
+      if (sourceNodes.length === 0) {
+        notice("数据模型文档只接受实体节点", true);
+        return;
+      }
+      if (sourceNodes.length < clip.nodes.length) {
+        notice("已忽略非实体节点：数据模型文档只接受实体节点", true);
+      }
+    }
     const mapping = new Map<string, string>();
     const created: string[] = [];
     const offset = 24;
     commit((draft) => {
-      for (const node of clip.nodes) {
+      const used = new Set(draft.structure.nodes.map((node) => node.id));
+      const unique = (schema: string | undefined, base: string) => {
+        let table = base;
+        let index = 2;
+        while (used.has(entityNaturalKey({ schema, table }))) {
+          table = `${base}${index}`;
+          index += 1;
+        }
+        return table;
+      };
+      for (const node of sourceNodes) {
         const copy = cloneValue(node);
-        copy.id = uid();
+        if (isEntityNode(copy)) {
+          const data = copy.data as unknown as EntityData;
+          data.table = unique(data.schema, `${data.table}_copy`);
+          copy.id = entityNaturalKey(data);
+          copy.text = data.table;
+          copy.size = entityCardSize(copy);
+        } else {
+          copy.id = uid();
+        }
         mapping.set(node.id, copy.id);
         created.push(copy.id);
         draft.structure.nodes.push(copy);
@@ -673,7 +902,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
       }
     });
     pendingSelectRef.current = created;
-  }, [commit]);
+  }, [commit, doc.kind, notice]);
 
   const cutSelection = useCallback(() => {
     copySelection();
@@ -683,11 +912,40 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
   const duplicateSelection = useCallback(() => {
     if (selectedIds.length === 0) return;
     let created: string[] = [];
+    if (doc.kind === "datamodel") {
+      commit((draft) => {
+        const used = new Set(draft.structure.nodes.map((node) => node.id));
+        for (const id of selectedIds) {
+          const node = draft.structure.nodes.find((item) => item.id === id);
+          if (!node || !isEntityNode(node)) continue;
+          const source = cloneValue(node);
+          const data = source.data;
+          const base = `${data.table}_copy`;
+          let table = base;
+          let index = 2;
+          while (used.has(entityNaturalKey({ schema: data.schema, table }))) {
+            table = `${base}${index}`;
+            index += 1;
+          }
+          data.table = table;
+          source.id = entityNaturalKey(data);
+          source.text = table;
+          source.size = entityCardSize(source);
+          used.add(source.id);
+          created.push(source.id);
+          draft.structure.nodes.push(source);
+          const position = draft.layout.positions[id] ?? { x: 0, y: 0 };
+          draft.layout.positions[source.id] = { x: position.x + 16, y: position.y + 16 };
+        }
+      });
+      pendingSelectRef.current = created;
+      return;
+    }
     commit((draft) => {
       created = duplicateNodes(draft, selectedIds).nodeIds;
     });
     pendingSelectRef.current = created;
-  }, [commit, selectedIds]);
+  }, [commit, doc.kind, selectedIds]);
 
   const editSelectedText = useCallback(() => {
     if (selectedIds.length === 1) setEditingNodeId(selectedIds[0]);
@@ -697,6 +955,26 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
     setNodes((previous) => previous.map((node) => ({ ...node, selected: true })));
     setSelectedEdgeId(null);
   }, []);
+
+  const focusNode = useCallback(
+    (id: string) => {
+      const node = doc.structure.nodes.find((item) => item.id === id);
+      if (!node) return;
+      const position = doc.layout.positions[id] ?? { x: 0, y: 0 };
+      const size = isEntityNode(node) ? entityCardSize(node) : nodeSize(node);
+      const current = rf.getViewport();
+      const zoom = current.zoom < 0.5 ? 1 : current.zoom;
+      setNodes((previous) =>
+        previous.map((item) => ({ ...item, selected: item.id === id }))
+      );
+      setSelectedEdgeId(null);
+      void rf.setCenter(position.x + size.w / 2, position.y + size.h / 2, {
+        zoom,
+        duration: 220
+      });
+    },
+    [doc, rf]
+  );
 
   const clearSelection = useCallback(() => {
     setNodes((previous) =>
@@ -731,6 +1009,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
       cutSelection,
       paste,
       editSelectedText,
+      focusNode,
       hasSelection: () => selectedIds.length > 0 || Boolean(selectedEdgeId)
     }),
     [
@@ -742,6 +1021,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
       editSelectedText,
       paste,
       copySelection,
+      focusNode,
       rf,
       selectAll,
       selectedEdgeId,
@@ -815,7 +1095,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
       onContextMenu={(event) => event.preventDefault()}
       onDoubleClick={(event) => {
         const target = event.target as HTMLElement;
-        if (target.closest(".dnode, .edge-item, .quick-add, .float-toolbar, .canvas-zoom")) {
+        if (target.closest(".dnode, .entity-card, .edge-item, .quick-add, .float-toolbar, .canvas-zoom")) {
           return;
         }
         if (tool === "edge") return;
@@ -823,6 +1103,10 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
           x: event.clientX,
           y: event.clientY
         });
+        if (doc.kind === "datamodel") {
+          createEntity(point);
+          return;
+        }
         createShape("rect", point, true);
       }}
       onDrop={(event) => {
@@ -830,6 +1114,10 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         if (!shape) return;
         event.preventDefault();
         const point = rf.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+        if (shape === "entity" || doc.kind === "datamodel") {
+          createEntity(point);
+          return;
+        }
         createShape(shape, point);
       }}
     >
@@ -841,6 +1129,8 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         onNodeDragStart={handleNodeDragStart}
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
+        onNodeMouseEnter={(_event, node) => setHoveredNodeId(node.id)}
+        onNodeMouseLeave={() => setHoveredNodeId(null)}
         onSelectionChange={({ nodes: selection }) => {
           if (selection.length > 0) setSelectedEdgeId(null);
         }}
@@ -892,9 +1182,31 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
             onLabelPlace={handleLabelPlace}
             connectTargetId={connectTargetId}
             onReconnect={handleReconnect}
+            focus={focus}
+            onHoverEdge={setHoveredEdgeId}
+            onFkMapping={props.onFkMapping}
           />
         </ViewportPortal>
       </ReactFlow>
+
+      {doc.kind === "datamodel" && doc.structure.nodes.length === 0 ? (
+        <div className="canvas-empty">
+          <div className="canvas-empty-card">
+            <div className="canvas-empty-title">开始你的数据模型</div>
+            <div className="canvas-empty-actions">
+              <button type="button" className="btn primary" onClick={() => props.onImportDdl?.()}>
+                粘贴 SQL 导入
+              </button>
+              <button type="button" className="btn" onClick={() => addShapeAtCenter("entity")}>
+                新建表
+              </button>
+            </div>
+            <div className="canvas-empty-note">
+              也可以从左侧形状面板拖入实体，或双击画布空白新建表
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {quickAdd
         ? (() => {

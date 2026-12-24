@@ -9,12 +9,19 @@ const at = (path: string) => resolve(here, path);
 const alias = {
   "@drawit/ui/styles.css": at("../../packages/ui/src/styles/app.css"),
   "@drawit/core": at("../../packages/core/src/index.ts"),
+  "@drawit/convert": at("../../packages/convert/src/index.ts"),
   "@drawit/layout": at("../../packages/layout/src/index.ts"),
   "@drawit/renderer": at("../../packages/renderer/src/index.ts"),
   "@drawit/ui": at("../../packages/ui/src/index.ts")
 };
 
-const workspacePackages = ["@drawit/core", "@drawit/layout", "@drawit/renderer", "@drawit/ui"];
+const workspacePackages = [
+  "@drawit/core",
+  "@drawit/convert",
+  "@drawit/layout",
+  "@drawit/renderer",
+  "@drawit/ui"
+];
 
 export default defineConfig({
   main: {

@@ -295,3 +295,50 @@ jq -S '.structure, .layout' doc.draw.json | shasum -a 256
 - Mermaid / PlantUML 互转
 - 鸦爪符号与 ER 专业排版
 - Web 端打开数据模型文档
+
+## 九、本轮实施与验证记录（2026-12-24）
+
+### 9.1 W0 结论
+
+仓库未预装 `node-sql-parser`，当前环境离线安装不可用；同时 M2 只要求 DDL 子集（`CREATE TABLE` / `ALTER TABLE ... ADD FOREIGN KEY` / `COMMENT ON` / `CREATE INDEX` / `USE`）。因此采用**自研受限解析器**：分词 + 语句切分 + 结构化定义解析，无法识别的语句原文进透传片段。该方案落在计划 W0 允许的“预处理/换方案”分支内，解析入口仍集中在 `packages/convert/src/sql/`，后续换库不影响上层契约。
+
+覆盖率证据：
+- [mysql-production.sql](file:///Users/mailele/Desktop/项目/微信小程序计划项目/draw-it/tests/fixtures/sql/mysql-production.sql)：30 张表、29 条外键全部结构化；`CREATE DATABASE`、`SET NAMES` 按设计原文保留。
+- [postgres-production.sql](file:///Users/mailele/Desktop/项目/微信小程序计划项目/draw-it/tests/fixtures/sql/postgres-production.sql)：30 张表、29 条外键、`COMMENT ON TABLE/COLUMN`、`CREATE INDEX` 全部结构化；`CREATE EXTENSION` 按设计原文保留。
+- [circular-fk.sql](file:///Users/mailele/Desktop/项目/微信小程序计划项目/draw-it/tests/fixtures/sql/circular-fk.sql) 与 [composite-fk.sql](file:///Users/mailele/Desktop/项目/微信小程序计划项目/draw-it/tests/fixtures/sql/composite-fk.sql)：循环、自引用、复合外键与 `ALTER TABLE` 外键均可解析并回写。
+
+### 9.2 自动化验证结果
+
+| 检查 | 命令 | 结果 |
+|---|---|---|
+| 类型检查 | `npx tsc --noEmit -p packages/{core,convert,renderer,ui,layout}/tsconfig.json`、`apps/desktop` | 全部通过 |
+| 单元测试 | `pnpm test` | 9 个测试文件、65 项全部通过（含新增 core 16 项、convert 16 项、往返 1 项） |
+| 生产构建 | `pnpm build` | 主进程、preload、渲染进程构建成功 |
+| MySQL 往返 | `node scripts/sql-roundtrip.mjs tests/fixtures/sql/mysql-production.sql --dialect=mysql` | PASS，两次生成完全一致 |
+| PostgreSQL 往返 | `node scripts/sql-roundtrip.mjs tests/fixtures/sql/postgres-production.sql --dialect=postgresql` | PASS，报告见 [2026-12-24-sql-roundtrip.html](file:///Users/mailele/Desktop/项目/微信小程序计划项目/draw-it/docs/validate/2026-12-24-sql-roundtrip.html) |
+
+对应验收项：A-01、A-02、A-04、A-05、A-07、A-08、A-10、A-13 已有自动化证据；A-15 新增「150 张表导入一次撤销」单测，覆盖结构与位置的整体回滚。
+
+### 9.3 未完成的运行时手测
+
+当前会话没有可用的桌面显示（Electron 进程可启动，但系统截图与辅助功能均返回桌面锁定/无法成像），因此以下手测项**未执行**，需在可用桌面环境复验：
+
+- A-03 改位置后重新导入位置保留
+- A-06 卡片内联编辑（含撤销）
+- A-09 / A-11 / A-12 视图持久化、导入整体撤销、导出提示定位
+- A-14 / A-16 / A-17 空文档引导、`Cmd+F` 搜索、数据模型入口收口
+
+### 9.4 后续补强（已修复）
+
+| 原偏差 | 处理结果 |
+|---|---|
+| 导入只对数据模型文档开放，通用文档不会自动新建文档 | 已修复：通用文档导入弹窗显示「将新建数据库图文档」，应用后由 `onCreateImportedDoc` 创建并打开新文档，原文档不变 |
+| DDL 解析在主线程执行 | 已修复：新增 [sql-worker.ts](file:///Users/mailele/Desktop/项目/微信小程序计划项目/draw-it/packages/ui/src/editor/sql-worker.ts)，解析在 Web Worker 中执行，Worker 不可用时回退主线程；构建产物含独立 `sql-worker` chunk |
+| MySQL `CREATE INDEX` 未并入建表语句 | 已修复：生成时转换为 `KEY/UNIQUE KEY (...)` 写入表体，无法转换时才单独输出并提示 |
+| 「新建文件」主按钮未复用上次类型 | 已修复：`lastUsedPreset()` / `presetInfo()` 与新建向导共用，主按钮按上次类型创建并生成对应标题 |
+| 导出保存后没有「在 Finder 中显示」 | 已修复：新增 `revealFile` IPC，保存成功后 toast 提供「在 Finder 中显示」 |
+
+### 9.5 仍未覆盖
+
+- 当前会话桌面锁定，A-03、A-06、A-09、A-11、A-12、A-14、A-16、A-17 的手测仍需在可用桌面环境执行。
+- `CREATE INDEX ... USING`、分区、触发器、存储过程等语句仍按设计原文透传，不做语义化。

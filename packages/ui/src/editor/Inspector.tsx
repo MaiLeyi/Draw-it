@@ -5,6 +5,7 @@ import {
   bringToFront,
   clampSize,
   groupNodes,
+  isEntityNode,
   nodeSize,
   sendToBack,
   setEdgeLabelPlace,
@@ -26,6 +27,7 @@ import {
 } from "@drawit/core";
 import type { Selection } from "@drawit/renderer";
 import { IconGroup, IconTrash } from "../icons";
+import { EntityInspector, FkMappingEditor } from "./EntityInspector";
 
 interface InspectorProps {
   doc: DiagramDoc;
@@ -34,6 +36,7 @@ interface InspectorProps {
   onCommit: (recipe: DocRecipe, options?: CommitOptions) => void;
   onDeleteSelection: () => void;
   onDuplicateSelection: () => void;
+  onNotice?: (message: string, error?: boolean) => void;
 }
 
 const ALIGN_ACTIONS: Array<{ mode: AlignMode; label: string }> = [
@@ -95,7 +98,8 @@ export function Inspector({
   dark,
   onCommit,
   onDeleteSelection,
-  onDuplicateSelection
+  onDuplicateSelection,
+  onNotice
 }: InspectorProps): JSX.Element {
   const selectedNodes = doc.structure.nodes.filter((node) => selection.nodes.includes(node.id));
   const selectedEdge: DiagramEdge | undefined = selection.edges
@@ -219,6 +223,19 @@ export function Inspector({
           </div>
         ) : null}
 
+        {selectedEdge.kind === "fk" ? (
+          <>
+            <div className="divider" />
+            <div className="insp-head">外键关系</div>
+            <FkMappingEditor
+              doc={doc}
+              edge={selectedEdge}
+              onCommit={onCommit}
+              onNotice={onNotice}
+            />
+          </>
+        ) : null}
+
         <div className="divider" />
         <div className="action-list">
           <button type="button" className="danger" onClick={onDeleteSelection}>
@@ -233,6 +250,16 @@ export function Inspector({
 
   if (selectedNodes.length === 1) {
     const node = selectedNodes[0];
+    if (isEntityNode(node)) {
+      return (
+        <EntityInspector
+          doc={doc}
+          node={node}
+          onCommit={onCommit}
+          onNotice={onNotice ?? (() => undefined)}
+        />
+      );
+    }
     const size = nodeSize(node);
     const updateNode = (recipe: (draft: DiagramDoc, target: DiagramNode) => void, mergeKey?: string) => {
       onCommit((draft) => {

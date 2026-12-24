@@ -32,10 +32,28 @@ const KIND_OPTIONS: KindOption[] = [
   { preset: "flowchart", kind: "generic", name: "流程图", desc: "步骤、分支与审批", enabled: true },
   { preset: "architecture", kind: "generic", name: "架构图", desc: "模块与依赖关系", enabled: true },
   { preset: "deploy", kind: "generic", name: "部署图", desc: "节点与环境拓扑", enabled: true },
-  { preset: "er", kind: "datamodel", name: "ER 图", desc: "实体与关系基数（后续开放）", enabled: false },
-  { preset: "database", kind: "datamodel", name: "数据库图", desc: "表结构与索引（后续开放）", enabled: false },
+  { preset: "er", kind: "datamodel", name: "ER 图", desc: "实体、字段与关系基数", enabled: true },
+  { preset: "database", kind: "datamodel", name: "数据库图", desc: "表结构、索引与表选项", enabled: true },
   { preset: "mindmap", kind: "tree", name: "思维导图", desc: "发散与层级梳理（后续开放）", enabled: false }
 ];
+
+const LAST_PRESET_KEY = "drawit-last-preset";
+
+/** 新建向导与「新建文件」主按钮共用上次选择的类型 */
+export function lastUsedPreset(): Preset {
+  const saved = window.sessionStorage.getItem(LAST_PRESET_KEY);
+  const option = KIND_OPTIONS.find((item) => item.preset === saved && item.enabled);
+  return option?.preset ?? "flowchart";
+}
+
+export function presetInfo(preset: Preset): { kind: Kind; name: string } {
+  const option = KIND_OPTIONS.find((item) => item.preset === preset && item.enabled) ?? KIND_OPTIONS[0];
+  return { kind: option.kind, name: option.name };
+}
+
+function initialPreset(): Preset {
+  return lastUsedPreset();
+}
 
 function dirOf(relPath: string): string {
   const index = relPath.lastIndexOf("/");
@@ -59,12 +77,32 @@ export function NewFileDialog({
   onClose,
   onSubmit
 }: NewFileDialogProps): JSX.Element {
-  const [preset, setPreset] = useState<Preset>("flowchart");
+  const [preset, setPreset] = useState<Preset>(initialPreset);
   const [starterId, setStarterId] = useState<string>("blank");
   const [templateId, setTemplateId] = useState<string>("default");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState(0);
+
+  const isDataModel = preset === "er" || preset === "database";
+  const steps = isDataModel
+    ? [
+        { value: 0, label: "类型" },
+        { value: 2, label: "外观" },
+        { value: 3, label: "文件名" }
+      ]
+    : [
+        { value: 0, label: "类型" },
+        { value: 1, label: "结构" },
+        { value: 2, label: "外观" },
+        { value: 3, label: "文件名" }
+      ];
+  const stepIndex = Math.max(0, steps.findIndex((item) => item.value === step));
+
+  useEffect(() => {
+    window.sessionStorage.setItem(LAST_PRESET_KEY, preset);
+  }, [preset]);
 
   const starters = useMemo(() => contentTemplatesForPreset(preset), [preset]);
   const count = useMemo(
@@ -97,16 +135,13 @@ export function NewFileDialog({
         kind: option.kind,
         preset,
         templateId,
-        contentTemplateId: starterId === "blank" ? undefined : starterId
+        contentTemplateId: isDataModel || starterId === "blank" ? undefined : starterId
       });
     } catch (caught) {
       setError((caught as Error).message);
       setBusy(false);
     }
   };
-
-  const [step, setStep] = useState(0);
-  const steps = ["类型", "结构", "外观", "文件名"];
 
   return (
     <div className="overlay">
@@ -119,15 +154,17 @@ export function NewFileDialog({
         </div>
 
         <div className="wizard-steps">
-          {steps.map((label, index) => (
+          {steps.map((item, index) => (
             <button
-              key={label}
+              key={item.value}
               type="button"
-              className={`wizard-step ${index === step ? "on" : ""} ${index < step ? "done" : ""}`}
-              onClick={() => setStep(index)}
+              className={`wizard-step ${item.value === step ? "on" : ""} ${
+                index < stepIndex ? "done" : ""
+              }`}
+              onClick={() => setStep(item.value)}
             >
               <span className="wizard-num">{index + 1}</span>
-              {label}
+              {item.label}
             </button>
           ))}
         </div>
@@ -218,10 +255,14 @@ export function NewFileDialog({
                 <span className="ext">.draw.json</span>
               </div>
               <div className="wizard-summary">
-                {KIND_OPTIONS.find((item) => item.preset === preset)?.name} ·{" "}
-                {starterId === "blank"
-                  ? "空白画布"
-                  : starters.find((item) => item.id === starterId)?.name} ·{" "}
+                {KIND_OPTIONS.find((item) => item.preset === preset)?.name}
+                {isDataModel ? " · 空白数据模型" : ""} ·{" "}
+                {!isDataModel
+                  ? starterId === "blank"
+                    ? "空白画布"
+                    : starters.find((item) => item.id === starterId)?.name
+                  : ""}
+                {!isDataModel ? " · " : ""}
                 {APPEARANCE_TEMPLATES.find((item) => item.id === templateId)?.name}
               </div>
             </>
@@ -242,13 +283,17 @@ export function NewFileDialog({
           <button type="button" className="btn" onClick={onClose}>
             取消
           </button>
-          {step > 0 ? (
-            <button type="button" className="btn" onClick={() => setStep(step - 1)}>
+          {stepIndex > 0 ? (
+            <button type="button" className="btn" onClick={() => setStep(steps[stepIndex - 1].value)}>
               上一步
             </button>
           ) : null}
-          {step < steps.length - 1 ? (
-            <button type="button" className="btn primary" onClick={() => setStep(step + 1)}>
+          {stepIndex < steps.length - 1 ? (
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => setStep(steps[stepIndex + 1].value)}
+            >
               下一步
             </button>
           ) : (

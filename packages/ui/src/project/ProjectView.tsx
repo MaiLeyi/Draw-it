@@ -20,7 +20,7 @@ import {
   IconSun
 } from "../icons";
 import { DocThumb } from "./DocThumb";
-import { NewFileDialog, type NewDocInput } from "./NewFileDialog";
+import { NewFileDialog, lastUsedPreset, presetInfo, type NewDocInput } from "./NewFileDialog";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { ConfirmDialog, PromptDialog } from "./dialogs";
 
@@ -142,18 +142,21 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
 
   const quickCreate = async () => {
     if (readOnly) return;
+    const preset = lastUsedPreset();
+    const info = presetInfo(preset);
+    const base = `未命名${info.name}`;
     const titles = new Set(props.snapshot.docs.map((item) => item.title));
-    let title = "未命名流程图";
+    let title = base;
     let index = 2;
     while (titles.has(title)) {
-      title = `未命名流程图 ${index}`;
+      title = `${base} ${index}`;
       index += 1;
     }
     try {
       await props.onCreateDoc({
         title,
-        kind: "generic",
-        preset: "flowchart",
+        kind: info.kind,
+        preset,
         templateId: "default",
         colorSchemeId: "default"
       });

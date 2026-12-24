@@ -44,6 +44,20 @@ export interface EdgeEnd {
   port?: PortSide;
 }
 
+export type Dialect = "mysql" | "postgresql";
+
+export type ViewMode = "logical" | "physical";
+
+export type Cardinality = "1:1" | "1:N";
+
+/** 外键字段映射：一条连线可携带多条，支持复合外键 */
+export interface FkRef {
+  fromColumn: string;
+  toColumn: string;
+  onDelete?: string;
+  onUpdate?: string;
+}
+
 export interface DiagramEdge {
   id: string;
   from: EdgeEnd;
@@ -61,6 +75,39 @@ export interface DiagramEdge {
   labelOffset?: Point;
   /** 标签位置：中点（默认）/ 靠近起点 / 靠近终点 */
   labelPlace?: "middle" | "start" | "end";
+  /** 外键字段映射，缺省表示关系存在但无映射 */
+  fkRefs?: FkRef[];
+  /** 用户覆盖的基数；缺省由 fkRefs 与列约束推导 */
+  cardinality?: Cardinality;
+}
+
+/** 字段：类型字符串原样保留，category 由渲染时推导，不入库 */
+export interface Column {
+  name: string;
+  type: string;
+  nullable?: boolean;
+  pk?: boolean;
+  unique?: boolean;
+  autoIncrement?: boolean;
+  defaultValue?: string | null;
+  comment?: string;
+}
+
+/** 透传片段：图上不渲染，导出时按原顺序回填 */
+export interface RawFragments {
+  tableOptions?: string[];
+  indexes?: string[];
+  checks?: string[];
+  comments?: string[];
+  unrecognized?: string[];
+}
+
+export interface EntityData {
+  schema?: string;
+  table: string;
+  dialect: Dialect;
+  columns: Column[];
+  raw?: RawFragments;
 }
 
 export interface Group {

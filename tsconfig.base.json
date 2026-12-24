@@ -17,6 +17,7 @@
     "paths": {
       "@drawit/core": ["packages/core/src/index.ts"],
       "@drawit/layout": ["packages/layout/src/index.ts"],
+      "@drawit/convert": ["packages/convert/src/index.ts"],
       "@drawit/renderer": ["packages/renderer/src/index.ts"],
       "@drawit/ui": ["packages/ui/src/index.ts"]
     }

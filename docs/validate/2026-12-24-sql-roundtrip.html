@@ -1,0 +1,1028 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8" />
+<title>SQL 往返验证 · /Users/mailele/Desktop/项目/微信小程序计划项目/draw-it/tests/fixtures/sql/postgres-production.sql</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:24px;background:#f6f7f9;color:#1f2937}
+h1{font-size:18px;margin:0 0 6px}
+.meta{font-size:12px;color:#64748b;margin-bottom:16px}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#166534;font-size:12px;margin-left:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+section{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px;min-width:0}
+h2{font-size:13px;margin:0 0 8px}
+pre{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:11px;line-height:1.6;white-space:pre-wrap;max-height:70vh;overflow:auto;margin:0}
+ul{font-size:12px;line-height:1.7;padding-left:18px}
+</style></head><body>
+<h1>SQL 往返验证</h1>
+<div class="meta">/Users/mailele/Desktop/项目/微信小程序计划项目/draw-it/tests/fixtures/sql/postgres-production.sql · postgresql · 30 张表 · 29 条关系
+<span class="badge">PASS：两次生成完全一致</span></div>
+<section style="margin-bottom:16px"><h2>解析统计</h2><ul>
+<li>语句 92 条，解析成功 91 条，失败/未识别 1 条</li>
+<li>未识别片段 1 条，已原样保留并在导出时回填</li>
+<li>生成提示 0 条</li>
+</ul></section>
+<div class="grid">
+<section><h2>原始 SQL</h2><pre>-- PostgreSQL 生产库样例（30 张表）
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+CREATE TABLE public.t01 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t01_id BIGINT
+);
+COMMENT ON TABLE public.t01 IS '业务表 t01';
+COMMENT ON COLUMN public.t01.name IS '名称';
+
+CREATE TABLE public.t02 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t01_id BIGINT,
+  CONSTRAINT fk_t02_prev FOREIGN KEY (t01_id) REFERENCES t01 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t02 IS '业务表 t02';
+COMMENT ON COLUMN public.t02.name IS '名称';
+
+CREATE TABLE public.t03 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t02_id BIGINT,
+  CONSTRAINT fk_t03_prev FOREIGN KEY (t02_id) REFERENCES t02 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t03 IS '业务表 t03';
+COMMENT ON COLUMN public.t03.name IS '名称';
+
+CREATE TABLE public.t04 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t03_id BIGINT,
+  CONSTRAINT fk_t04_prev FOREIGN KEY (t03_id) REFERENCES t03 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t04 IS '业务表 t04';
+COMMENT ON COLUMN public.t04.name IS '名称';
+
+CREATE TABLE public.t05 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t04_id BIGINT,
+  CONSTRAINT fk_t05_prev FOREIGN KEY (t04_id) REFERENCES t04 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t05 IS '业务表 t05';
+COMMENT ON COLUMN public.t05.name IS '名称';
+
+CREATE TABLE public.t06 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t05_id BIGINT,
+  CONSTRAINT fk_t06_prev FOREIGN KEY (t05_id) REFERENCES t05 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t06 IS '业务表 t06';
+COMMENT ON COLUMN public.t06.name IS '名称';
+
+CREATE TABLE public.t07 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t06_id BIGINT,
+  CONSTRAINT fk_t07_prev FOREIGN KEY (t06_id) REFERENCES t06 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t07 IS '业务表 t07';
+COMMENT ON COLUMN public.t07.name IS '名称';
+
+CREATE TABLE public.t08 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t07_id BIGINT,
+  CONSTRAINT fk_t08_prev FOREIGN KEY (t07_id) REFERENCES t07 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t08 IS '业务表 t08';
+COMMENT ON COLUMN public.t08.name IS '名称';
+
+CREATE TABLE public.t09 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t08_id BIGINT,
+  CONSTRAINT fk_t09_prev FOREIGN KEY (t08_id) REFERENCES t08 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t09 IS '业务表 t09';
+COMMENT ON COLUMN public.t09.name IS '名称';
+
+CREATE TABLE public.t10 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t09_id BIGINT,
+  CONSTRAINT fk_t10_prev FOREIGN KEY (t09_id) REFERENCES t09 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t10 IS '业务表 t10';
+COMMENT ON COLUMN public.t10.name IS '名称';
+
+CREATE TABLE public.t11 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t10_id BIGINT,
+  CONSTRAINT fk_t11_prev FOREIGN KEY (t10_id) REFERENCES t10 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t11 IS '业务表 t11';
+COMMENT ON COLUMN public.t11.name IS '名称';
+
+CREATE TABLE public.t12 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t11_id BIGINT,
+  CONSTRAINT fk_t12_prev FOREIGN KEY (t11_id) REFERENCES t11 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t12 IS '业务表 t12';
+COMMENT ON COLUMN public.t12.name IS '名称';
+
+CREATE TABLE public.t13 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t12_id BIGINT,
+  CONSTRAINT fk_t13_prev FOREIGN KEY (t12_id) REFERENCES t12 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t13 IS '业务表 t13';
+COMMENT ON COLUMN public.t13.name IS '名称';
+
+CREATE TABLE public.t14 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t13_id BIGINT,
+  CONSTRAINT fk_t14_prev FOREIGN KEY (t13_id) REFERENCES t13 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t14 IS '业务表 t14';
+COMMENT ON COLUMN public.t14.name IS '名称';
+
+CREATE TABLE public.t15 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t14_id BIGINT,
+  CONSTRAINT fk_t15_prev FOREIGN KEY (t14_id) REFERENCES t14 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t15 IS '业务表 t15';
+COMMENT ON COLUMN public.t15.name IS '名称';
+
+CREATE TABLE public.t16 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t15_id BIGINT,
+  CONSTRAINT fk_t16_prev FOREIGN KEY (t15_id) REFERENCES t15 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t16 IS '业务表 t16';
+COMMENT ON COLUMN public.t16.name IS '名称';
+
+CREATE TABLE public.t17 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t16_id BIGINT,
+  CONSTRAINT fk_t17_prev FOREIGN KEY (t16_id) REFERENCES t16 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t17 IS '业务表 t17';
+COMMENT ON COLUMN public.t17.name IS '名称';
+
+CREATE TABLE public.t18 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t17_id BIGINT,
+  CONSTRAINT fk_t18_prev FOREIGN KEY (t17_id) REFERENCES t17 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t18 IS '业务表 t18';
+COMMENT ON COLUMN public.t18.name IS '名称';
+
+CREATE TABLE public.t19 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t18_id BIGINT,
+  CONSTRAINT fk_t19_prev FOREIGN KEY (t18_id) REFERENCES t18 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t19 IS '业务表 t19';
+COMMENT ON COLUMN public.t19.name IS '名称';
+
+CREATE TABLE public.t20 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t19_id BIGINT,
+  CONSTRAINT fk_t20_prev FOREIGN KEY (t19_id) REFERENCES t19 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t20 IS '业务表 t20';
+COMMENT ON COLUMN public.t20.name IS '名称';
+
+CREATE TABLE public.t21 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t20_id BIGINT,
+  CONSTRAINT fk_t21_prev FOREIGN KEY (t20_id) REFERENCES t20 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t21 IS '业务表 t21';
+COMMENT ON COLUMN public.t21.name IS '名称';
+
+CREATE TABLE public.t22 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t21_id BIGINT,
+  CONSTRAINT fk_t22_prev FOREIGN KEY (t21_id) REFERENCES t21 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t22 IS '业务表 t22';
+COMMENT ON COLUMN public.t22.name IS '名称';
+
+CREATE TABLE public.t23 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t22_id BIGINT,
+  CONSTRAINT fk_t23_prev FOREIGN KEY (t22_id) REFERENCES t22 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t23 IS '业务表 t23';
+COMMENT ON COLUMN public.t23.name IS '名称';
+
+CREATE TABLE public.t24 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t23_id BIGINT,
+  CONSTRAINT fk_t24_prev FOREIGN KEY (t23_id) REFERENCES t23 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t24 IS '业务表 t24';
+COMMENT ON COLUMN public.t24.name IS '名称';
+
+CREATE TABLE public.t25 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t24_id BIGINT,
+  CONSTRAINT fk_t25_prev FOREIGN KEY (t24_id) REFERENCES t24 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t25 IS '业务表 t25';
+COMMENT ON COLUMN public.t25.name IS '名称';
+
+CREATE TABLE public.t26 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t25_id BIGINT,
+  CONSTRAINT fk_t26_prev FOREIGN KEY (t25_id) REFERENCES t25 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t26 IS '业务表 t26';
+COMMENT ON COLUMN public.t26.name IS '名称';
+
+CREATE TABLE public.t27 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t26_id BIGINT,
+  CONSTRAINT fk_t27_prev FOREIGN KEY (t26_id) REFERENCES t26 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t27 IS '业务表 t27';
+COMMENT ON COLUMN public.t27.name IS '名称';
+
+CREATE TABLE public.t28 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t27_id BIGINT,
+  CONSTRAINT fk_t28_prev FOREIGN KEY (t27_id) REFERENCES t27 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t28 IS '业务表 t28';
+COMMENT ON COLUMN public.t28.name IS '名称';
+
+CREATE TABLE public.t29 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t28_id BIGINT,
+  CONSTRAINT fk_t29_prev FOREIGN KEY (t28_id) REFERENCES t28 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t29 IS '业务表 t29';
+COMMENT ON COLUMN public.t29.name IS '名称';
+
+CREATE TABLE public.t30 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t29_id BIGINT,
+  CONSTRAINT fk_t30_prev FOREIGN KEY (t29_id) REFERENCES t29 (id) ON DELETE RESTRICT
+);
+COMMENT ON TABLE public.t30 IS '业务表 t30';
+COMMENT ON COLUMN public.t30.name IS '名称';
+
+CREATE INDEX idx_t01_created ON public.t01 (created_at);
+</pre></section>
+<section><h2>第一次生成（自原文解析后）</h2><pre>CREATE TABLE public.t01 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t01_id BIGINT
+);
+
+CREATE TABLE public.t02 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t01_id BIGINT,
+  CONSTRAINT fk_t02_t01 FOREIGN KEY (t01_id) REFERENCES public.t01 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t03 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t02_id BIGINT,
+  CONSTRAINT fk_t03_t02 FOREIGN KEY (t02_id) REFERENCES public.t02 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t04 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t03_id BIGINT,
+  CONSTRAINT fk_t04_t03 FOREIGN KEY (t03_id) REFERENCES public.t03 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t05 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t04_id BIGINT,
+  CONSTRAINT fk_t05_t04 FOREIGN KEY (t04_id) REFERENCES public.t04 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t06 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t05_id BIGINT,
+  CONSTRAINT fk_t06_t05 FOREIGN KEY (t05_id) REFERENCES public.t05 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t07 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t06_id BIGINT,
+  CONSTRAINT fk_t07_t06 FOREIGN KEY (t06_id) REFERENCES public.t06 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t08 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t07_id BIGINT,
+  CONSTRAINT fk_t08_t07 FOREIGN KEY (t07_id) REFERENCES public.t07 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t09 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t08_id BIGINT,
+  CONSTRAINT fk_t09_t08 FOREIGN KEY (t08_id) REFERENCES public.t08 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t10 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t09_id BIGINT,
+  CONSTRAINT fk_t10_t09 FOREIGN KEY (t09_id) REFERENCES public.t09 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t11 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t10_id BIGINT,
+  CONSTRAINT fk_t11_t10 FOREIGN KEY (t10_id) REFERENCES public.t10 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t12 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t11_id BIGINT,
+  CONSTRAINT fk_t12_t11 FOREIGN KEY (t11_id) REFERENCES public.t11 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t13 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t12_id BIGINT,
+  CONSTRAINT fk_t13_t12 FOREIGN KEY (t12_id) REFERENCES public.t12 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t14 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t13_id BIGINT,
+  CONSTRAINT fk_t14_t13 FOREIGN KEY (t13_id) REFERENCES public.t13 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t15 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t14_id BIGINT,
+  CONSTRAINT fk_t15_t14 FOREIGN KEY (t14_id) REFERENCES public.t14 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t16 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t15_id BIGINT,
+  CONSTRAINT fk_t16_t15 FOREIGN KEY (t15_id) REFERENCES public.t15 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t17 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t16_id BIGINT,
+  CONSTRAINT fk_t17_t16 FOREIGN KEY (t16_id) REFERENCES public.t16 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t18 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t17_id BIGINT,
+  CONSTRAINT fk_t18_t17 FOREIGN KEY (t17_id) REFERENCES public.t17 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t19 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t18_id BIGINT,
+  CONSTRAINT fk_t19_t18 FOREIGN KEY (t18_id) REFERENCES public.t18 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t20 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t19_id BIGINT,
+  CONSTRAINT fk_t20_t19 FOREIGN KEY (t19_id) REFERENCES public.t19 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t21 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t20_id BIGINT,
+  CONSTRAINT fk_t21_t20 FOREIGN KEY (t20_id) REFERENCES public.t20 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t22 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t21_id BIGINT,
+  CONSTRAINT fk_t22_t21 FOREIGN KEY (t21_id) REFERENCES public.t21 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t23 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t22_id BIGINT,
+  CONSTRAINT fk_t23_t22 FOREIGN KEY (t22_id) REFERENCES public.t22 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t24 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t23_id BIGINT,
+  CONSTRAINT fk_t24_t23 FOREIGN KEY (t23_id) REFERENCES public.t23 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t25 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t24_id BIGINT,
+  CONSTRAINT fk_t25_t24 FOREIGN KEY (t24_id) REFERENCES public.t24 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t26 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t25_id BIGINT,
+  CONSTRAINT fk_t26_t25 FOREIGN KEY (t25_id) REFERENCES public.t25 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t27 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t26_id BIGINT,
+  CONSTRAINT fk_t27_t26 FOREIGN KEY (t26_id) REFERENCES public.t26 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t28 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t27_id BIGINT,
+  CONSTRAINT fk_t28_t27 FOREIGN KEY (t27_id) REFERENCES public.t27 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t29 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t28_id BIGINT,
+  CONSTRAINT fk_t29_t28 FOREIGN KEY (t28_id) REFERENCES public.t28 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t30 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t29_id BIGINT,
+  CONSTRAINT fk_t30_t29 FOREIGN KEY (t29_id) REFERENCES public.t29 (id) ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_t01_created ON public.t01 (created_at);
+COMMENT ON TABLE public.t01 IS '业务表 t01';
+COMMENT ON COLUMN public.t01.name IS '名称';
+COMMENT ON TABLE public.t02 IS '业务表 t02';
+COMMENT ON COLUMN public.t02.name IS '名称';
+COMMENT ON TABLE public.t03 IS '业务表 t03';
+COMMENT ON COLUMN public.t03.name IS '名称';
+COMMENT ON TABLE public.t04 IS '业务表 t04';
+COMMENT ON COLUMN public.t04.name IS '名称';
+COMMENT ON TABLE public.t05 IS '业务表 t05';
+COMMENT ON COLUMN public.t05.name IS '名称';
+COMMENT ON TABLE public.t06 IS '业务表 t06';
+COMMENT ON COLUMN public.t06.name IS '名称';
+COMMENT ON TABLE public.t07 IS '业务表 t07';
+COMMENT ON COLUMN public.t07.name IS '名称';
+COMMENT ON TABLE public.t08 IS '业务表 t08';
+COMMENT ON COLUMN public.t08.name IS '名称';
+COMMENT ON TABLE public.t09 IS '业务表 t09';
+COMMENT ON COLUMN public.t09.name IS '名称';
+COMMENT ON TABLE public.t10 IS '业务表 t10';
+COMMENT ON COLUMN public.t10.name IS '名称';
+COMMENT ON TABLE public.t11 IS '业务表 t11';
+COMMENT ON COLUMN public.t11.name IS '名称';
+COMMENT ON TABLE public.t12 IS '业务表 t12';
+COMMENT ON COLUMN public.t12.name IS '名称';
+COMMENT ON TABLE public.t13 IS '业务表 t13';
+COMMENT ON COLUMN public.t13.name IS '名称';
+COMMENT ON TABLE public.t14 IS '业务表 t14';
+COMMENT ON COLUMN public.t14.name IS '名称';
+COMMENT ON TABLE public.t15 IS '业务表 t15';
+COMMENT ON COLUMN public.t15.name IS '名称';
+COMMENT ON TABLE public.t16 IS '业务表 t16';
+COMMENT ON COLUMN public.t16.name IS '名称';
+COMMENT ON TABLE public.t17 IS '业务表 t17';
+COMMENT ON COLUMN public.t17.name IS '名称';
+COMMENT ON TABLE public.t18 IS '业务表 t18';
+COMMENT ON COLUMN public.t18.name IS '名称';
+COMMENT ON TABLE public.t19 IS '业务表 t19';
+COMMENT ON COLUMN public.t19.name IS '名称';
+COMMENT ON TABLE public.t20 IS '业务表 t20';
+COMMENT ON COLUMN public.t20.name IS '名称';
+COMMENT ON TABLE public.t21 IS '业务表 t21';
+COMMENT ON COLUMN public.t21.name IS '名称';
+COMMENT ON TABLE public.t22 IS '业务表 t22';
+COMMENT ON COLUMN public.t22.name IS '名称';
+COMMENT ON TABLE public.t23 IS '业务表 t23';
+COMMENT ON COLUMN public.t23.name IS '名称';
+COMMENT ON TABLE public.t24 IS '业务表 t24';
+COMMENT ON COLUMN public.t24.name IS '名称';
+COMMENT ON TABLE public.t25 IS '业务表 t25';
+COMMENT ON COLUMN public.t25.name IS '名称';
+COMMENT ON TABLE public.t26 IS '业务表 t26';
+COMMENT ON COLUMN public.t26.name IS '名称';
+COMMENT ON TABLE public.t27 IS '业务表 t27';
+COMMENT ON COLUMN public.t27.name IS '名称';
+COMMENT ON TABLE public.t28 IS '业务表 t28';
+COMMENT ON COLUMN public.t28.name IS '名称';
+COMMENT ON TABLE public.t29 IS '业务表 t29';
+COMMENT ON COLUMN public.t29.name IS '名称';
+COMMENT ON TABLE public.t30 IS '业务表 t30';
+COMMENT ON COLUMN public.t30.name IS '名称';
+-- 以下片段未能结构化，原样保留
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+</pre></section>
+</div>
+<div class="grid" style="margin-top:16px">
+<section><h2>第二次生成（自第一次生成解析后）</h2><pre>CREATE TABLE public.t01 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t01_id BIGINT
+);
+
+CREATE TABLE public.t02 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t01_id BIGINT,
+  CONSTRAINT fk_t02_t01 FOREIGN KEY (t01_id) REFERENCES public.t01 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t03 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t02_id BIGINT,
+  CONSTRAINT fk_t03_t02 FOREIGN KEY (t02_id) REFERENCES public.t02 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t04 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t03_id BIGINT,
+  CONSTRAINT fk_t04_t03 FOREIGN KEY (t03_id) REFERENCES public.t03 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t05 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t04_id BIGINT,
+  CONSTRAINT fk_t05_t04 FOREIGN KEY (t04_id) REFERENCES public.t04 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t06 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t05_id BIGINT,
+  CONSTRAINT fk_t06_t05 FOREIGN KEY (t05_id) REFERENCES public.t05 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t07 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t06_id BIGINT,
+  CONSTRAINT fk_t07_t06 FOREIGN KEY (t06_id) REFERENCES public.t06 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t08 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t07_id BIGINT,
+  CONSTRAINT fk_t08_t07 FOREIGN KEY (t07_id) REFERENCES public.t07 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t09 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t08_id BIGINT,
+  CONSTRAINT fk_t09_t08 FOREIGN KEY (t08_id) REFERENCES public.t08 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t10 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t09_id BIGINT,
+  CONSTRAINT fk_t10_t09 FOREIGN KEY (t09_id) REFERENCES public.t09 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t11 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t10_id BIGINT,
+  CONSTRAINT fk_t11_t10 FOREIGN KEY (t10_id) REFERENCES public.t10 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t12 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t11_id BIGINT,
+  CONSTRAINT fk_t12_t11 FOREIGN KEY (t11_id) REFERENCES public.t11 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t13 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t12_id BIGINT,
+  CONSTRAINT fk_t13_t12 FOREIGN KEY (t12_id) REFERENCES public.t12 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t14 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t13_id BIGINT,
+  CONSTRAINT fk_t14_t13 FOREIGN KEY (t13_id) REFERENCES public.t13 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t15 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t14_id BIGINT,
+  CONSTRAINT fk_t15_t14 FOREIGN KEY (t14_id) REFERENCES public.t14 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t16 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t15_id BIGINT,
+  CONSTRAINT fk_t16_t15 FOREIGN KEY (t15_id) REFERENCES public.t15 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t17 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t16_id BIGINT,
+  CONSTRAINT fk_t17_t16 FOREIGN KEY (t16_id) REFERENCES public.t16 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t18 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t17_id BIGINT,
+  CONSTRAINT fk_t18_t17 FOREIGN KEY (t17_id) REFERENCES public.t17 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t19 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t18_id BIGINT,
+  CONSTRAINT fk_t19_t18 FOREIGN KEY (t18_id) REFERENCES public.t18 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t20 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t19_id BIGINT,
+  CONSTRAINT fk_t20_t19 FOREIGN KEY (t19_id) REFERENCES public.t19 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t21 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t20_id BIGINT,
+  CONSTRAINT fk_t21_t20 FOREIGN KEY (t20_id) REFERENCES public.t20 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t22 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t21_id BIGINT,
+  CONSTRAINT fk_t22_t21 FOREIGN KEY (t21_id) REFERENCES public.t21 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t23 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t22_id BIGINT,
+  CONSTRAINT fk_t23_t22 FOREIGN KEY (t22_id) REFERENCES public.t22 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t24 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t23_id BIGINT,
+  CONSTRAINT fk_t24_t23 FOREIGN KEY (t23_id) REFERENCES public.t23 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t25 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t24_id BIGINT,
+  CONSTRAINT fk_t25_t24 FOREIGN KEY (t24_id) REFERENCES public.t24 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t26 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t25_id BIGINT,
+  CONSTRAINT fk_t26_t25 FOREIGN KEY (t25_id) REFERENCES public.t25 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t27 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t26_id BIGINT,
+  CONSTRAINT fk_t27_t26 FOREIGN KEY (t26_id) REFERENCES public.t26 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t28 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t27_id BIGINT,
+  CONSTRAINT fk_t28_t27 FOREIGN KEY (t27_id) REFERENCES public.t27 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t29 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t28_id BIGINT,
+  CONSTRAINT fk_t29_t28 FOREIGN KEY (t28_id) REFERENCES public.t28 (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE public.t30 (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  amount NUMERIC(10,2) DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+  t29_id BIGINT,
+  CONSTRAINT fk_t30_t29 FOREIGN KEY (t29_id) REFERENCES public.t29 (id) ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_t01_created ON public.t01 (created_at);
+COMMENT ON TABLE public.t01 IS '业务表 t01';
+COMMENT ON COLUMN public.t01.name IS '名称';
+COMMENT ON TABLE public.t02 IS '业务表 t02';
+COMMENT ON COLUMN public.t02.name IS '名称';
+COMMENT ON TABLE public.t03 IS '业务表 t03';
+COMMENT ON COLUMN public.t03.name IS '名称';
+COMMENT ON TABLE public.t04 IS '业务表 t04';
+COMMENT ON COLUMN public.t04.name IS '名称';
+COMMENT ON TABLE public.t05 IS '业务表 t05';
+COMMENT ON COLUMN public.t05.name IS '名称';
+COMMENT ON TABLE public.t06 IS '业务表 t06';
+COMMENT ON COLUMN public.t06.name IS '名称';
+COMMENT ON TABLE public.t07 IS '业务表 t07';
+COMMENT ON COLUMN public.t07.name IS '名称';
+COMMENT ON TABLE public.t08 IS '业务表 t08';
+COMMENT ON COLUMN public.t08.name IS '名称';
+COMMENT ON TABLE public.t09 IS '业务表 t09';
+COMMENT ON COLUMN public.t09.name IS '名称';
+COMMENT ON TABLE public.t10 IS '业务表 t10';
+COMMENT ON COLUMN public.t10.name IS '名称';
+COMMENT ON TABLE public.t11 IS '业务表 t11';
+COMMENT ON COLUMN public.t11.name IS '名称';
+COMMENT ON TABLE public.t12 IS '业务表 t12';
+COMMENT ON COLUMN public.t12.name IS '名称';
+COMMENT ON TABLE public.t13 IS '业务表 t13';
+COMMENT ON COLUMN public.t13.name IS '名称';
+COMMENT ON TABLE public.t14 IS '业务表 t14';
+COMMENT ON COLUMN public.t14.name IS '名称';
+COMMENT ON TABLE public.t15 IS '业务表 t15';
+COMMENT ON COLUMN public.t15.name IS '名称';
+COMMENT ON TABLE public.t16 IS '业务表 t16';
+COMMENT ON COLUMN public.t16.name IS '名称';
+COMMENT ON TABLE public.t17 IS '业务表 t17';
+COMMENT ON COLUMN public.t17.name IS '名称';
+COMMENT ON TABLE public.t18 IS '业务表 t18';
+COMMENT ON COLUMN public.t18.name IS '名称';
+COMMENT ON TABLE public.t19 IS '业务表 t19';
+COMMENT ON COLUMN public.t19.name IS '名称';
+COMMENT ON TABLE public.t20 IS '业务表 t20';
+COMMENT ON COLUMN public.t20.name IS '名称';
+COMMENT ON TABLE public.t21 IS '业务表 t21';
+COMMENT ON COLUMN public.t21.name IS '名称';
+COMMENT ON TABLE public.t22 IS '业务表 t22';
+COMMENT ON COLUMN public.t22.name IS '名称';
+COMMENT ON TABLE public.t23 IS '业务表 t23';
+COMMENT ON COLUMN public.t23.name IS '名称';
+COMMENT ON TABLE public.t24 IS '业务表 t24';
+COMMENT ON COLUMN public.t24.name IS '名称';
+COMMENT ON TABLE public.t25 IS '业务表 t25';
+COMMENT ON COLUMN public.t25.name IS '名称';
+COMMENT ON TABLE public.t26 IS '业务表 t26';
+COMMENT ON COLUMN public.t26.name IS '名称';
+COMMENT ON TABLE public.t27 IS '业务表 t27';
+COMMENT ON COLUMN public.t27.name IS '名称';
+COMMENT ON TABLE public.t28 IS '业务表 t28';
+COMMENT ON COLUMN public.t28.name IS '名称';
+COMMENT ON TABLE public.t29 IS '业务表 t29';
+COMMENT ON COLUMN public.t29.name IS '名称';
+COMMENT ON TABLE public.t30 IS '业务表 t30';
+COMMENT ON COLUMN public.t30.name IS '名称';
+-- 以下片段未能结构化，原样保留
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+</pre></section>
+<section><h2>第一次与第二次差异</h2><pre>无差异</pre></section>
+</div>
+</body></html>

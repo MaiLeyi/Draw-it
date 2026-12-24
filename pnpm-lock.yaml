@@ -76,6 +76,12 @@ importers:
         specifier: ^5.4.11
         version: 5.4.21(@types/node@22.20.8)
 
+  packages/convert:
+    dependencies:
+      '@drawit/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/core:
     dependencies:
       immer:
@@ -121,6 +127,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@drawit/convert':
+        specifier: workspace:*
+        version: link:../convert
       '@drawit/core':
         specifier: workspace:*
         version: link:../core

@@ -153,6 +153,17 @@ export class DocSession {
     this.notify();
   }
 
+  /** 视图模式等界面状态：写入文档持久化，但不进入撤销栈 */
+  updateMeta(patch: Record<string, unknown>): void {
+    this.current = {
+      ...this.current,
+      meta: { ...(this.current.meta ?? {}), ...patch },
+      updatedAt: nowIso()
+    };
+    this.dirty = true;
+    this.notify();
+  }
+
   clearHistory(): void {
     this.undoStack = [];
     this.redoStack = [];

@@ -6,9 +6,11 @@ import type {
   DiagramDoc,
   DrawItApi,
   ExportPngRequest,
+  ExportSqlRequest,
   ProjectSnapshot,
   RecentProject,
   RenameRequest,
+  RevealFileRequest,
   SaveDocRequest
 } from "@drawit/core";
 
@@ -38,6 +40,8 @@ const api: DrawItApi = {
   deleteEntry: (relPath: string) => ipcRenderer.invoke("project:trash", relPath),
   revealEntry: (relPath: string) => ipcRenderer.invoke("project:reveal", relPath),
   exportPng: (request: ExportPngRequest) => ipcRenderer.invoke("doc:export-png", request),
+  exportSql: (request: ExportSqlRequest) => ipcRenderer.invoke("doc:export-sql", request),
+  revealFile: (request: RevealFileRequest) => ipcRenderer.invoke("file:reveal", request),
   saveThumb: (relPath: string, svg: string) =>
     ipcRenderer.invoke("doc:save-thumb", relPath, svg) as Promise<ApiResult<null>>,
   readThumb: (relPath: string) =>

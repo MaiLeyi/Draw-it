@@ -33,6 +33,21 @@ export function buildMenu(): void {
         },
         { type: "separator" },
         {
+          label: "导入 DDL",
+          click: () => send("import-ddl")
+        },
+        {
+          label: "导出 DDL",
+          click: () => send("export-ddl")
+        },
+        {
+          label: "查找表",
+          accelerator: "Cmd+F",
+          registerAccelerator: false,
+          click: () => send("find-table")
+        },
+        { type: "separator" },
+        {
           label: "导出 PNG",
           accelerator: "Cmd+E",
           registerAccelerator: false,

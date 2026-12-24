@@ -165,8 +165,20 @@ export function App(): JSX.Element {
     [folderRel]
   );
 
-  const handleCreateFolder = useCallback(
-    async (dirRel: string, name: string) => {
+  const handleCreateImportedDoc = useCallback(
+    async (doc: DiagramDoc, title: string) => {
+      const result = await window.api.createDoc({ dirRel: folderRel, title, doc });
+      if (!result.ok || !result.data) throw new Error(result.error ?? "创建文件失败");
+      const refresh = await window.api.refreshProject();
+      if (refresh.ok && refresh.data) setSnapshot(refresh.data);
+      setOpened({ relPath: result.data.relPath, doc: result.data.doc });
+      setMissing(false);
+      setRecent(await window.api.getRecent());
+    },
+    [folderRel]
+  );
+
+  const handleCreateFolder = useCallback(    async (dirRel: string, name: string) => {
       const result = await window.api.createFolder(dirRel, name);
       if (!result.ok || !result.data) throw new Error(result.error ?? "新建文件夹失败");
       setSnapshot(result.data);
@@ -208,6 +220,12 @@ export function App(): JSX.Element {
     if (!result.ok) throw new Error(result.error ?? "导出失败");
   }, []);
 
+  const handleExportSql = useCallback(async (sql: string, title: string) => {
+    const result = await window.api.exportSql({ content: sql, defaultName: title });
+    if (!result.ok) throw new Error(result.error ?? "导出失败");
+    return result.data;
+  }, []);
+
   const handleThumbnail = useCallback((svg: string) => {
     const current = openedRef.current;
     if (!current) return;
@@ -245,6 +263,9 @@ export function App(): JSX.Element {
           onSave={handleSave}
           onThumbnail={handleThumbnail}
           onExportPng={handleExport}
+          onExportSql={handleExportSql}
+          onRevealSql={(filePath) => void window.api.revealFile({ filePath })}
+          onCreateImportedDoc={handleCreateImportedDoc}
           onDirtyChange={(dirty) => void window.api.setDirty(dirty)}
         />
       ) : snapshot ? (

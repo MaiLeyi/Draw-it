@@ -2,7 +2,9 @@ import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import type {
   CreateDocRequest,
   ExportPngRequest,
+  ExportSqlRequest,
   RenameRequest,
+  RevealFileRequest,
   SaveDocRequest
 } from "@drawit/core";
 import * as service from "./project-service";
@@ -68,6 +70,12 @@ export function registerIpc(): void {
   ipcMain.handle("doc:create", (_event, request: CreateDocRequest) => service.createDoc(request));
   ipcMain.handle("doc:export-png", (_event, request: ExportPngRequest) =>
     service.exportPng(request)
+  );
+  ipcMain.handle("doc:export-sql", (_event, request: ExportSqlRequest) =>
+    service.exportSql(request)
+  );
+  ipcMain.handle("file:reveal", (_event, request: RevealFileRequest) =>
+    service.revealFile(request.filePath)
   );
   ipcMain.handle("doc:save-thumb", (_event, relPath: string, svg: string) =>
     service.saveThumb(relPath, svg)

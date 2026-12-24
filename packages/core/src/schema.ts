@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { DiagramDoc } from "./model";
+import { normalizeEntityDoc } from "./datamodel";
 
 const pointSchema = z
   .object({ x: z.number().finite(), y: z.number().finite() })
@@ -11,6 +12,39 @@ const sizeSchema = z
 
 const portSchema = z.enum(["top", "right", "bottom", "left"]);
 
+const columnSchema = z
+  .object({
+    name: z.string().min(1),
+    type: z.string(),
+    nullable: z.boolean().optional(),
+    pk: z.boolean().optional(),
+    unique: z.boolean().optional(),
+    autoIncrement: z.boolean().optional(),
+    defaultValue: z.string().nullable().optional(),
+    comment: z.string().optional()
+  })
+  .passthrough();
+
+const rawFragmentsSchema = z
+  .object({
+    tableOptions: z.array(z.string()).optional(),
+    indexes: z.array(z.string()).optional(),
+    checks: z.array(z.string()).optional(),
+    comments: z.array(z.string()).optional(),
+    unrecognized: z.array(z.string()).optional()
+  })
+  .passthrough();
+
+export const entityDataSchema = z
+  .object({
+    schema: z.string().optional(),
+    table: z.string().min(1),
+    dialect: z.enum(["mysql", "postgresql"]),
+    columns: z.array(columnSchema),
+    raw: rawFragmentsSchema.optional()
+  })
+  .passthrough();
+
 const nodeSchema = z
   .object({
     id: z.string().min(1),
@@ -18,6 +52,32 @@ const nodeSchema = z
     text: z.string(),
     size: sizeSchema.optional(),
     data: z.record(z.unknown()).optional()
+  })
+  .passthrough()
+  .superRefine((node, ctx) => {
+    if (node.type !== "entity") return;
+    if (!node.data) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "实体节点缺少 data" });
+      return;
+    }
+    const parsed = entityDataSchema.safeParse(node.data);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["data", ...issue.path],
+          message: issue.message
+        });
+      }
+    }
+  });
+
+const fkRefSchema = z
+  .object({
+    fromColumn: z.string().min(1),
+    toColumn: z.string().min(1),
+    onDelete: z.string().optional(),
+    onUpdate: z.string().optional()
   })
   .passthrough();
 
@@ -31,7 +91,10 @@ const edgeSchema = z
     router: z.enum(["orthogonal", "bezier", "straight"]).optional(),
     waypoints: z.array(pointSchema).optional(),
     dashed: z.boolean().optional(),
-    arrow: z.boolean().optional()
+    arrow: z.boolean().optional(),
+    labelPlace: z.enum(["middle", "start", "end"]).optional(),
+    fkRefs: z.array(fkRefSchema).optional(),
+    cardinality: z.enum(["1:1", "1:N"]).optional()
   })
   .passthrough();
 
@@ -146,6 +209,8 @@ export function parseDoc(input: unknown): ParseResult {
     };
   }
   const doc = parsed.data as unknown as DiagramDoc;
+  // 读取校正：text / id / size.h 以推导值为准，并同步迁移所有引用，不拒绝加载
+  normalizeEntityDoc(doc);
   const integrity = checkIntegrity(doc);
   if (integrity.length > 0) return { ok: false, issues: integrity };
   return { ok: true, doc };

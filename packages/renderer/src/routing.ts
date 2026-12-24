@@ -97,6 +97,45 @@ export function roundedPath(points: Point[], radius = CORNER_RADIUS): string {
   return path;
 }
 
+export interface PolylineProjection {
+  /** 折线上离目标点最近的位置 */
+  point: Point;
+  /** 该位置距离折线起点的累计长度 */
+  along: number;
+  /** 所在线段下标 */
+  segment: number;
+}
+
+/** 把任意点投影到折线上，返回最近位置与沿线距离 */
+export function projectOnPolyline(points: Point[], target: Point): PolylineProjection {
+  const list = dedupePoints(points);
+  if (list.length === 0) return { point: { ...target }, along: 0, segment: 0 };
+  if (list.length === 1) return { point: { ...list[0] }, along: 0, segment: 0 };
+  let best: PolylineProjection = { point: { ...list[0] }, along: 0, segment: 0 };
+  let bestDistance = Number.POSITIVE_INFINITY;
+  let along = 0;
+  for (let index = 1; index < list.length; index += 1) {
+    const start = list[index - 1];
+    const end = list[index];
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSq = dx * dx + dy * dy;
+    const ratio =
+      lengthSq === 0
+        ? 0
+        : Math.max(0, Math.min(1, ((target.x - start.x) * dx + (target.y - start.y) * dy) / lengthSq));
+    const point = { x: start.x + dx * ratio, y: start.y + dy * ratio };
+    const segmentLength = Math.sqrt(lengthSq);
+    const offset = Math.hypot(point.x - target.x, point.y - target.y);
+    if (offset < bestDistance) {
+      bestDistance = offset;
+      best = { point, along: along + segmentLength * ratio, segment: index - 1 };
+    }
+    along += segmentLength;
+  }
+  return best;
+}
+
 export function polylineMidpoint(points: Point[]): Point {
   const list = dedupePoints(points);
   if (list.length === 0) return { x: 0, y: 0 };

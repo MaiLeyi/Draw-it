@@ -7,7 +7,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@drawit/core": at("./packages/core/src/index.ts"),
-      "@drawit/layout": at("./packages/layout/src/index.ts")
+      "@drawit/layout": at("./packages/layout/src/index.ts"),
+      "@drawit/convert": at("./packages/convert/src/index.ts")
     }
   },
   test: {

@@ -71,6 +71,15 @@ export interface ExportPngRequest {
   defaultName: string;
 }
 
+export interface ExportSqlRequest {
+  content: string;
+  defaultName: string;
+}
+
+export interface RevealFileRequest {
+  filePath: string;
+}
+
 export interface ApiResult<T> {
   ok: boolean;
   data?: T;
@@ -96,6 +105,8 @@ export interface DrawItApi {
   deleteEntry(relPath: string): Promise<ApiResult<ProjectSnapshot>>;
   revealEntry(relPath: string): Promise<ApiResult<null>>;
   exportPng(request: ExportPngRequest): Promise<ApiResult<string>>;
+  exportSql(request: ExportSqlRequest): Promise<ApiResult<string>>;
+  revealFile(request: RevealFileRequest): Promise<ApiResult<null>>;
   saveThumb(relPath: string, svg: string): Promise<ApiResult<null>>;
   readThumb(relPath: string): Promise<ApiResult<string | null>>;
   setDirty(dirty: boolean): Promise<void>;
@@ -111,6 +122,9 @@ export const MENU_COMMANDS = [
   "redo",
   "export",
   "layout",
+  "import-ddl",
+  "export-ddl",
+  "find-table",
   "back-to-project"
 ] as const;
 

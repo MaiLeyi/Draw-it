@@ -18,6 +18,7 @@ import {
   type DiagramDoc,
   type DocMeta,
   type ExportPngRequest,
+  type ExportSqlRequest,
   type ProjectSnapshot,
   type RecentProject,
   type RenameRequest,
@@ -500,6 +501,17 @@ export async function revealEntry(relPath: string): Promise<ApiResult<null>> {
   }
 }
 
+export async function revealFile(filePath: string): Promise<ApiResult<null>> {
+  try {
+    const stat = await fs.stat(filePath);
+    if (!stat.isFile()) return { ok: false, error: "文件不存在" };
+    shell.showItemInFolder(filePath);
+    return { ok: true, data: null };
+  } catch (error) {
+    return { ok: false, error: `无法定位：${(error as Error).message}` };
+  }
+}
+
 function thumbFileFor(relPath: string): string | null {
   if (!root) return null;
   const key = createHash("sha1").update(relPath).digest("hex").slice(0, 16);
@@ -533,7 +545,8 @@ export async function readThumb(relPath: string): Promise<ApiResult<string | nul
   }
 }
 
-export async function exportPng(request: ExportPngRequest): Promise<ApiResult<string>> {  try {
+export async function exportPng(request: ExportPngRequest): Promise<ApiResult<string>> {
+  try {
     const base64 = request.dataUrl.replace(/^data:image\/png;base64,/, "");
     if (!base64) return { ok: false, error: "导出数据为空" };
     const win = BrowserWindow.getFocusedWindow();
@@ -545,6 +558,24 @@ export async function exportPng(request: ExportPngRequest): Promise<ApiResult<st
     const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
     if (result.canceled || !result.filePath) return { ok: false, error: "已取消导出" };
     await fs.writeFile(result.filePath, Buffer.from(base64, "base64"));
+    return { ok: true, data: result.filePath };
+  } catch (error) {
+    return { ok: false, error: `导出失败：${(error as Error).message}` };
+  }
+}
+
+export async function exportSql(request: ExportSqlRequest): Promise<ApiResult<string>> {
+  try {
+    if (!request.content.trim()) return { ok: false, error: "导出内容为空" };
+    const win = BrowserWindow.getFocusedWindow();
+    const options = {
+      title: "导出 SQL",
+      defaultPath: `${sanitizeTitle(request.defaultName)}.sql`,
+      filters: [{ name: "SQL 文件", extensions: ["sql"] }]
+    };
+    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return { ok: false, error: "已取消导出" };
+    await fs.writeFile(result.filePath, request.content, "utf8");
     return { ok: true, data: result.filePath };
   } catch (error) {
     return { ok: false, error: `导出失败：${(error as Error).message}` };

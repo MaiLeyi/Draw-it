@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  APPEARANCE_TEMPLATES,
   applyImport,
   cloneDoc,
+  cloneValue,
   COLOR_SCHEMES,
   createDoc,
   DocSession,
@@ -10,13 +12,17 @@ import {
   docViewMode,
   entityNodes,
   groupNodes,
+  instantiateContentTemplate,
   isEntityNode,
   moveNodes,
   nodeSize,
   setColorScheme,
   setNodeColorScheme,
+  setTemplate,
   schemeColors,
+  uid,
   ungroup,
+  type ContentTemplate,
   type DiagramDoc,
   type ImportedEntity,
   type RecentProject
@@ -49,6 +55,8 @@ import { ImportDdlDialog, type ImportApplyOptions } from "./ImportDdlDialog";
 import { ExportDdlDialog } from "./ExportDdlDialog";
 import { EntitySearch } from "./EntitySearch";
 import { FkMappingEditor } from "./EntityInspector";
+import { TemplateImportDialog } from "./TemplateImportDialog";
+import { TemplatePreview } from "../project/DocThumb";
 import { ProjectSwitcher } from "../project/ProjectSwitcher";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -97,7 +105,8 @@ export function EditorView(props: EditorViewProps): JSX.Element {
   const [exportDdlOpen, setExportDdlOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [fkMappingEdgeId, setFkMappingEdgeId] = useState<string | null>(null);
-  const [beautifyOpen, setBeautifyOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [beautifyScope, setBeautifyScope] = useState<"all" | "selection">("all");
   const [exportScope, setExportScope] = useState<"all" | "selection">("all");
   const [exportTransparent, setExportTransparent] = useState(false);
@@ -225,6 +234,88 @@ export function EditorView(props: EditorViewProps): JSX.Element {
       notify(`已应用配色：${name}`);
     },
     [beautifyScope, commit, notify, readOnly, selection.nodes]
+  );
+
+  const applyTemplate = useCallback(
+    (templateId: string) => {
+      if (readOnly) return;
+      commit((draft) => setTemplate(draft, templateId));
+      const name =
+        APPEARANCE_TEMPLATES.find((template) => template.id === templateId)?.name ?? templateId;
+      notify(`已切换外观主题：${name}`);
+    },
+    [commit, notify, readOnly]
+  );
+
+  const applyContentTemplate = useCallback(
+    (template: ContentTemplate) => {
+      if (readOnly) return;
+      const built = instantiateContentTemplate(template.id);
+      if (built.structure.nodes.length === 0) {
+        notify("该模板没有可引入的内容", true);
+        return;
+      }
+      const maxX = doc.structure.nodes.reduce(
+        (value, node) =>
+          Math.max(value, (doc.layout.positions[node.id]?.x ?? 0) + nodeSize(node).w),
+        0
+      );
+      const minX = built.structure.nodes.reduce(
+        (value, node) => Math.min(value, built.positions[node.id]?.x ?? 0),
+        Number.POSITIVE_INFINITY
+      );
+      const offsetX =
+        doc.structure.nodes.length > 0 ? maxX + 80 - (Number.isFinite(minX) ? minX : 0) : 0;
+
+      commit((draft) => {
+        const idMap = new Map<string, string>();
+        for (const node of built.structure.nodes) {
+          const copy = cloneValue(node);
+          const id = uid("n");
+          idMap.set(node.id, id);
+          copy.id = id;
+          draft.structure.nodes.push(copy);
+          const position = built.positions[node.id] ?? { x: 0, y: 0 };
+          draft.layout.positions[id] = {
+            x: Math.round(position.x + offsetX),
+            y: Math.round(position.y)
+          };
+        }
+        for (const edge of built.structure.edges) {
+          const from = idMap.get(edge.from.node);
+          const to = idMap.get(edge.to.node);
+          if (!from || !to) continue;
+          const copy = cloneValue(edge);
+          copy.id = uid("e");
+          copy.from = { ...copy.from, node: from };
+          copy.to = { ...copy.to, node: to };
+          if (copy.waypoints) {
+            copy.waypoints = copy.waypoints.map((point) => ({
+              x: point.x + offsetX,
+              y: point.y
+            }));
+          }
+          draft.structure.edges.push(copy);
+        }
+        for (const group of built.structure.groups) {
+          const members = group.members
+            .map((member) => idMap.get(member))
+            .filter((member): member is string => Boolean(member));
+          if (members.length === 0) continue;
+          draft.structure.groups.push({ ...cloneValue(group), id: uid("g"), members });
+        }
+      });
+      setTemplateOpen(false);
+      window.requestAnimationFrame(() => canvasRef.current?.fitView());
+      notify(`已引入模板：${template.name}`, false, {
+        label: "撤销",
+        onClick: () => {
+          session.undo();
+          notify("已撤销模板引入");
+        }
+      });
+    },
+    [commit, doc, notify, readOnly, session]
   );
 
   const doExport = useCallback(
@@ -497,8 +588,12 @@ export function EditorView(props: EditorViewProps): JSX.Element {
         return;
       }
       if (event.key === "Escape") {
-        if (beautifyOpen) {
-          setBeautifyOpen(false);
+        if (themeOpen) {
+          setThemeOpen(false);
+          return;
+        }
+        if (templateOpen) {
+          setTemplateOpen(false);
           return;
         }
         if (exportOpen) {
@@ -551,7 +646,9 @@ export function EditorView(props: EditorViewProps): JSX.Element {
     save,
     searchOpen,
     selection.nodes,
-    session
+    session,
+    templateOpen,
+    themeOpen
   ]);
 
   useEffect(() => {
@@ -732,6 +829,17 @@ export function EditorView(props: EditorViewProps): JSX.Element {
           >
             导入 DDL
           </button>
+          {doc.kind !== "datamodel" ? (
+            <button
+              type="button"
+              className="btn"
+              disabled={readOnly}
+              title="把内容模板合并进当前文件，可撤销"
+              onClick={() => setTemplateOpen(true)}
+            >
+              从模板引入
+            </button>
+          ) : null}
           <button
             type="button"
             className="btn"
@@ -751,12 +859,41 @@ export function EditorView(props: EditorViewProps): JSX.Element {
               type="button"
               className="btn"
               disabled={readOnly}
-              onClick={() => setBeautifyOpen((value) => !value)}
+              title="外观模板与配色方案"
+              onClick={() => setThemeOpen((value) => !value)}
             >
-              美化
+              主题
             </button>
-            {beautifyOpen ? (
-              <div className="export-pop beautify-pop">
+            {themeOpen ? (
+              <div className="export-pop theme-pop">
+                <div className="theme-section">
+                  外观模板
+                  <span className="chip muted">整图</span>
+                </div>
+                <div className="skin-grid">
+                  {APPEARANCE_TEMPLATES.map((template) => (
+                    <button
+                      key={template.id}
+                      type="button"
+                      className={`tpl ${template.id === doc.templateId ? "on" : ""}`}
+                      title={template.desc}
+                      onClick={() => applyTemplate(template.id)}
+                    >
+                      <div className="tpl-preview">
+                        <TemplatePreview templateId={template.id} dark={dark} />
+                      </div>
+                      <div className="tpl-name">{template.name}</div>
+                    </button>
+                  ))}
+                </div>
+                <div className="theme-section">
+                  配色方案
+                  <span className="chip muted">
+                    {beautifyScope === "selection" && selection.nodes.length > 0
+                      ? `选中 ${selection.nodes.length} 个节点`
+                      : "整图"}
+                  </span>
+                </div>
                 <div className="beautify-scope">
                   <button
                     type="button"
@@ -906,7 +1043,6 @@ export function EditorView(props: EditorViewProps): JSX.Element {
         <Inspector
           doc={doc}
           selection={selection}
-          dark={dark}
           onCommit={commit}
           onNotice={notify}
           onDeleteSelection={() => canvasRef.current?.deleteSelection()}
@@ -930,6 +1066,13 @@ export function EditorView(props: EditorViewProps): JSX.Element {
           doc={doc}
           onClose={() => setSearchOpen(false)}
           onLocate={(id) => canvasRef.current?.focusNode(id)}
+        />
+      ) : null}
+
+      {templateOpen ? (
+        <TemplateImportDialog
+          onClose={() => setTemplateOpen(false)}
+          onApply={applyContentTemplate}
         />
       ) : null}
 

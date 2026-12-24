@@ -1,7 +1,5 @@
 import {
   alignNodes,
-  APPEARANCE_TEMPLATES,
-  appearanceTokens,
   bringToFront,
   clampSize,
   groupNodes,
@@ -13,7 +11,6 @@ import {
   setNodeShape,
   setNodeSize,
   setNodeText,
-  setTemplate,
   SHAPE_LABELS,
   ungroup,
   updateEdge,
@@ -32,7 +29,6 @@ import { EntityInspector, FkMappingEditor } from "./EntityInspector";
 interface InspectorProps {
   doc: DiagramDoc;
   selection: Selection;
-  dark: boolean;
   onCommit: (recipe: DocRecipe, options?: CommitOptions) => void;
   onDeleteSelection: () => void;
   onDuplicateSelection: () => void;
@@ -48,54 +44,9 @@ const ALIGN_ACTIONS: Array<{ mode: AlignMode; label: string }> = [
   { mode: "bottom", label: "底对齐" }
 ];
 
-function TemplatePicker({
-  templateId,
-  dark,
-  onChange
-}: {
-  templateId: string;
-  dark: boolean;
-  onChange: (id: string) => void;
-}): JSX.Element {
-  return (
-    <div className="skin-row">
-      {APPEARANCE_TEMPLATES.map((template) => {
-        const tokens = appearanceTokens(template.id, dark);
-        const colors = {
-          bg: tokens["--canvas-bg"],
-          fill: tokens["--node-bg"],
-          line: tokens["--sel"]
-        };
-        return (
-          <button
-            key={template.id}
-            type="button"
-            className={`skin ${template.id === templateId ? "on" : ""}`}
-            onClick={() => onChange(template.id)}
-            title={template.desc}
-          >
-            <span
-              className="skin-preview"
-              style={
-                {
-                  "--sk-bg": colors.bg,
-                  "--sk-fill": colors.fill,
-                  "--sk-line": colors.line
-                } as React.CSSProperties
-              }
-            />
-            {template.name}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 export function Inspector({
   doc,
   selection,
-  dark,
   onCommit,
   onDeleteSelection,
   onDuplicateSelection,
@@ -105,19 +56,6 @@ export function Inspector({
   const selectedEdge: DiagramEdge | undefined = selection.edges
     .map((id) => doc.structure.edges.find((edge) => edge.id === id))
     .find((edge): edge is DiagramEdge => Boolean(edge));
-
-  const changeTemplate = (id: string) => onCommit((draft) => setTemplate(draft, id));
-
-  const templateSection = (
-    <>
-      <div className="divider" />
-      <div className="insp-head">
-        整图主题 <span className="chip muted">一键切换</span>
-      </div>
-      <TemplatePicker templateId={doc.templateId} dark={dark} onChange={changeTemplate} />
-      <div className="note">配色不写入文档。换模板只换渲染层样式变量，节点数据一行都不变。</div>
-    </>
-  );
 
   if (selectedEdge && selectedNodes.length === 0) {
     return (
@@ -221,7 +159,11 @@ export function Inspector({
               恢复自动路由
             </button>
           </div>
-        ) : null}
+        ) : (
+          <div className="note">
+            在线上任意位置按下拖动可添加折点；双击折点删除，属性面板可恢复自动路由。
+          </div>
+        )}
 
         {selectedEdge.kind === "fk" ? (
           <>
@@ -243,7 +185,6 @@ export function Inspector({
             删除连线
           </button>
         </div>
-        {templateSection}
       </aside>
     );
   }
@@ -355,7 +296,6 @@ export function Inspector({
             删除节点
           </button>
         </div>
-        {templateSection}
       </aside>
     );
   }
@@ -406,7 +346,6 @@ export function Inspector({
             删除选中
           </button>
         </div>
-        {templateSection}
       </aside>
     );
   }
@@ -416,7 +355,6 @@ export function Inspector({
       <div className="insp-head">
         画布 <span className="chip muted">结构层</span>
       </div>
-      {templateSection}
       <div className="divider" />
       <div className="insp-head">布局</div>
       <div className="meta-row">

@@ -9,8 +9,14 @@ import {
   type Point,
   type PortSide
 } from "@drawit/core";
-import { nearestSide, rectCenter } from "../geometry";
-import { pointAlong, polylineLength, routeEdge, type RoutedEdge } from "../routing";
+import { anchorOf, nearestSide, rectCenter } from "../geometry";
+import {
+  insertWaypoint,
+  pointAlong,
+  polylineLength,
+  routeEdge,
+  type RoutedEdge
+} from "../routing";
 import type { FlowNode } from "./types";
 import type { SnapGuides } from "./snapping";
 
@@ -149,10 +155,7 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  const moveHandle = (event: React.PointerEvent<SVGCircleElement>) => {
-    const current = dragRef.current;
-    if (!current) return;
-    const flow = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+  const applyDragMove = (current: HandleDrag, flow: Point) => {
     const dx = flow.x - current.start.x;
     const dy = flow.y - current.start.y;
     let x = snap(current.original.x + dx);
@@ -184,6 +187,66 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     const next = { ...current, points };
     dragRef.current = next;
     setDrag(next);
+  };
+
+  const moveHandle = (event: React.PointerEvent<SVGCircleElement>) => {
+    const current = dragRef.current;
+    if (!current) return;
+    applyDragMove(
+      current,
+      screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    );
+  };
+
+  /** 选中连线后，在线上按下拖动即在落点插入折点并继续拖动 */
+  const startBend = (
+    event: React.PointerEvent<SVGPathElement>,
+    edge: DiagramEdge,
+    route: RoutedEdge
+  ) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const start = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    let begun = false;
+    const move = (nativeEvent: PointerEvent) => {
+      const flow = screenToFlowPosition({
+        x: nativeEvent.clientX,
+        y: nativeEvent.clientY
+      });
+      if (!begun) {
+        if (Math.hypot(flow.x - start.x, flow.y - start.y) < 3) return;
+        const inserted = insertWaypoint(route, edge.waypoints ?? [], start);
+        const point = {
+          x: snap(inserted.waypoints[inserted.index].x),
+          y: snap(inserted.waypoints[inserted.index].y)
+        };
+        const next: HandleDrag = {
+          edgeId: edge.id,
+          index: inserted.index,
+          points: inserted.waypoints.map((item, index) =>
+            index === inserted.index ? point : item
+          ),
+          start,
+          original: point
+        };
+        begun = true;
+        dragRef.current = next;
+        setDrag(next);
+        return;
+      }
+      const current = dragRef.current;
+      if (current) applyDragMove(current, flow);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (begun) endHandleDrag();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
 
   const startReconnect = (
@@ -382,6 +445,10 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
                 event.stopPropagation();
                 onSelectEdge(edge.id);
               }}
+              onPointerDown={(event) => {
+                if (!selected) return;
+                startBend(event, edge, route);
+              }}
               onDoubleClick={(event) => {
                 event.stopPropagation();
                 if (edge.kind === "fk" && onFkMapping) {
@@ -576,28 +643,44 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
         ? (() => {
             const node = nodeMap.get(connecting.nodeId);
             if (!node) return null;
-            const rect = rectOfNode(node);
-            const anchor = {
-              x:
-                connecting.side === "left"
-                  ? rect.x
-                  : connecting.side === "right"
-                    ? rect.x + rect.w
-                    : rect.x + rect.w / 2,
-              y:
-                connecting.side === "top"
-                  ? rect.y
-                  : connecting.side === "bottom"
-                    ? rect.y + rect.h
-                    : rect.y + rect.h / 2
-            };
+            const sourceRect = rectOfNode(node, livePositions?.[node.id]);
+            const targetNode = connectTargetId ? nodeMap.get(connectTargetId) : null;
+            const targetRect = targetNode
+              ? rectOfNode(targetNode, livePositions?.[targetNode.id])
+              : { x: connecting.point.x, y: connecting.point.y, w: 0, h: 0 };
+            // 悬停到目标节点时按落点取最近边；悬空时按拖拽方向决定进入边，
+            // 保证预览与实际连上后的走线一致。
+            let toSide: PortSide;
+            if (targetNode) {
+              toSide = nearestSide(targetRect, connecting.point);
+            } else {
+              const anchor = anchorOf(sourceRect, connecting.side);
+              const dx = connecting.point.x - anchor.x;
+              const dy = connecting.point.y - anchor.y;
+              toSide =
+                Math.abs(dx) >= Math.abs(dy)
+                  ? dx >= 0
+                    ? "left"
+                    : "right"
+                  : dy >= 0
+                    ? "top"
+                    : "bottom";
+            }
+            const preview = routeEdge({
+              source: sourceRect,
+              target: targetRect,
+              fromSide: connecting.side,
+              toSide,
+              waypoints: []
+            });
             return (
               <path
-                d={`M ${anchor.x} ${anchor.y} L ${connecting.point.x} ${connecting.point.y}`}
+                d={preview.path}
                 fill="none"
                 stroke="var(--sel)"
                 strokeWidth={1.6}
                 strokeDasharray="6 4"
+                markerEnd="url(#drawit-arrow-sel)"
                 style={{ pointerEvents: "none" }}
               />
             );
@@ -627,16 +710,62 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
         );
       })}
 
-      {reconnect ? (
-        <path
-          d={`M ${reconnect.fixed.x} ${reconnect.fixed.y} L ${reconnect.point.x} ${reconnect.point.y}`}
-          fill="none"
-          stroke="var(--sel)"
-          strokeWidth={1.6}
-          strokeDasharray="6 4"
-          style={{ pointerEvents: "none" }}
-        />
-      ) : null}
+      {reconnect
+        ? (() => {
+            const edge = doc.structure.edges.find(
+              (item) => item.id === reconnect.edgeId
+            );
+            if (!edge) return null;
+            const fixedNode = nodeMap.get(
+              reconnect.end === "from" ? edge.to.node : edge.from.node
+            );
+            if (!fixedNode) return null;
+            const fixedRect = rectOfNode(
+              fixedNode,
+              livePositions?.[fixedNode.id]
+            );
+            const freeRect = {
+              x: reconnect.point.x,
+              y: reconnect.point.y,
+              w: 0,
+              h: 0
+            };
+            const fixedPort =
+              reconnect.end === "from" ? edge.to.port : edge.from.port;
+            const fixedSide =
+              fixedPort ?? nearestSide(fixedRect, reconnect.point);
+            const freePort =
+              reconnect.end === "from" ? edge.from.port : edge.to.port;
+            const freeSide =
+              freePort ?? nearestSide(freeRect, anchorOf(fixedRect, fixedSide));
+            const preview =
+              reconnect.end === "from"
+                ? routeEdge({
+                    source: freeRect,
+                    target: fixedRect,
+                    fromSide: freeSide,
+                    toSide: fixedSide,
+                    waypoints: edge.waypoints ?? []
+                  })
+                : routeEdge({
+                    source: fixedRect,
+                    target: freeRect,
+                    fromSide: fixedSide,
+                    toSide: freeSide,
+                    waypoints: edge.waypoints ?? []
+                  });
+            return (
+              <path
+                d={preview.path}
+                fill="none"
+                stroke="var(--sel)"
+                strokeWidth={1.6}
+                strokeDasharray="6 4"
+                style={{ pointerEvents: "none" }}
+              />
+            );
+          })()
+        : null}
 
       {handleGuides.x.map((x) => (
         <line

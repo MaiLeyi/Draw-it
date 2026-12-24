@@ -184,6 +184,37 @@ export function pointAlong(points: Point[], length: number): Point {
   return list[list.length - 1];
 }
 
+export interface WaypointInsertion {
+  /** 插入后的折点序列 */
+  waypoints: Point[];
+  /** 新折点在序列中的下标 */
+  index: number;
+}
+
+/** 在折线上任意位置插入折点，按沿线距离保持已有折点顺序 */
+export function insertWaypoint(
+  route: RoutedEdge,
+  waypoints: Point[],
+  at: Point
+): WaypointInsertion {
+  const projection = projectOnPolyline(route.points, at);
+  const existing = waypoints.map((point) => ({
+    point,
+    along: projectOnPolyline(route.points, point).along
+  }));
+  let index = existing.findIndex((item) => item.along > projection.along);
+  if (index < 0) index = waypoints.length;
+  const inserted = { x: projection.point.x, y: projection.point.y };
+  return {
+    waypoints: [
+      ...waypoints.slice(0, index),
+      inserted,
+      ...waypoints.slice(index)
+    ],
+    index
+  };
+}
+
 export function routeEdge(input: RouteInput): RoutedEdge {
   const { source, target, fromSide, toSide, waypoints } = input;
   const start = anchorOf(source, fromSide);

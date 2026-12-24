@@ -1600,10 +1600,46 @@ svg {
   background: var(--line-strong);
 }
 
-/* 美化弹层 */
-.beautify-pop {
-  width: 300px;
+/* 主题弹层（外观模板 + 配色方案） */
+.theme-pop {
+  width: 320px;
   padding: 10px;
+  gap: 6px;
+}
+.theme-section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.theme-section:not(:first-child) {
+  margin-top: 4px;
+}
+.theme-pop .skin-grid {
+  gap: 6px;
+}
+.theme-pop .tpl {
+  padding: 5px;
+}
+.theme-pop .tpl-name {
+  margin-top: 5px;
+  font-size: 11px;
+}
+.theme-pop .tpl-preview {
+  height: 42px;
+}
+.theme-pop .scheme-grid {
+  max-height: 186px;
+}
+.template-import {
+  width: 620px;
+}
+.template-import .starter-meta {
+  font-size: 10px;
+  color: var(--faint);
+  font-weight: 400;
 }
 .beautify-scope {
   display: flex;

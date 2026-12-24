@@ -5,6 +5,7 @@ import {
   type DocMeta,
   type DocNode,
   type FolderNode,
+  type Preset,
   type ProjectSnapshot,
   type RecentProject,
   type TreeNode
@@ -20,7 +21,7 @@ import {
   IconSun
 } from "../icons";
 import { DocThumb } from "./DocThumb";
-import { NewFileDialog, lastUsedPreset, presetInfo, type NewDocInput } from "./NewFileDialog";
+import { NewFileDialog, type NewDocInput } from "./NewFileDialog";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { ConfirmDialog, PromptDialog } from "./dialogs";
 
@@ -87,7 +88,7 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
   const readOnly = !snapshot.writable;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([""]));
   const [menu, setMenu] = useState<MenuState | null>(null);
-  const [newFileFolder, setNewFileFolder] = useState<string | null>(null);
+  const [newFile, setNewFile] = useState<{ folderRel: string; preset?: Preset } | null>(null);
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<TreeNode | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
@@ -140,34 +141,14 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
     };
   }, [menu]);
 
-  const quickCreate = async () => {
+  const openNewFile = (targetRel: string, preset?: Preset) => {
     if (readOnly) return;
-    const preset = lastUsedPreset();
-    const info = presetInfo(preset);
-    const base = `未命名${info.name}`;
-    const titles = new Set(props.snapshot.docs.map((item) => item.title));
-    let title = base;
-    let index = 2;
-    while (titles.has(title)) {
-      title = `${base} ${index}`;
-      index += 1;
-    }
-    try {
-      await props.onCreateDoc({
-        title,
-        kind: info.kind,
-        preset,
-        templateId: "default",
-        colorSchemeId: "default"
-      });
-    } catch (error) {
-      console.error(error);
-    }
+    setNewFile({ folderRel: targetRel, preset });
   };
 
   useEffect(() => {
     if (props.newFileSignal && props.newFileSignal > 0) {
-      if (!readOnly) void quickCreate();
+      if (!readOnly) setNewFile({ folderRel });
       props.onNewFileConsumed?.();
     }
     // 由外部信号驱动，只响应信号变化
@@ -316,27 +297,16 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
             {dark ? <IconSun /> : <IconMoon />}
             {dark ? "浅色" : "深色"}
           </button>
-          <div className="split">
-            <button
-              type="button"
-              className="btn primary split-main"
-              disabled={readOnly}
-              title={readOnly ? "当前项目不可写" : "立即新建空白流程图"}
-              onClick={() => void quickCreate()}
-            >
-              <IconPlus />
-              新建文件
-            </button>
-            <button
-              type="button"
-              className="btn primary split-caret"
-              disabled={readOnly}
-              title="从模板新建"
-              onClick={() => setNewFileFolder(folderRel)}
-            >
-              ▾
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={readOnly}
+            title={readOnly ? "当前项目不可写" : "选择类型并命名后创建"}
+            onClick={() => openNewFile(folderRel)}
+          >
+            <IconPlus />
+            新建文件
+          </button>
         </div>
       </header>
 
@@ -373,18 +343,10 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
                   type="button"
                   className="btn primary"
                   disabled={readOnly}
-                  onClick={() => void quickCreate()}
+                  onClick={() => openNewFile(folderRel)}
                 >
                   <IconPlus />
                   新建文件
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={readOnly}
-                  onClick={() => setNewFileFolder(folderRel)}
-                >
-                  从模板新建…
                 </button>
               </div>
             ) : (
@@ -394,7 +356,8 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
                   type="button"
                   className="card new"
                   disabled={readOnly}
-                  onClick={() => void quickCreate()}
+                  title="新建流程图"
+                  onClick={() => openNewFile(folderRel, "flowchart")}
                 >
                   <IconPlus />
                   <span>新建文件</span>
@@ -416,7 +379,7 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
               <button
                 type="button"
                 onClick={() => {
-                  setNewFileFolder((menuNode as FolderNode).relPath);
+                  setNewFile({ folderRel: (menuNode as FolderNode).relPath });
                   setMenu(null);
                 }}
               >
@@ -472,16 +435,16 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
         </div>
       ) : null}
 
-      {newFileFolder !== null ? (
+      {newFile ? (
         <NewFileDialog
-          folderRel={newFileFolder}
+          folderRel={newFile.folderRel}
           docs={snapshot.docs}
           readOnly={readOnly}
-          dark={dark}
-          onClose={() => setNewFileFolder(null)}
+          initialPreset={newFile.preset}
+          onClose={() => setNewFile(null)}
           onSubmit={async (input) => {
             await props.onCreateDoc(input);
-            setNewFileFolder(null);
+            setNewFile(null);
           }}
         />
       ) : null}

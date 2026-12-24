@@ -157,18 +157,18 @@ interface AppearanceTemplate {
   tokens: Record<string, string>;    // CSS 变量名 → 值，明暗两套
 }
 
-// 内容模板：起步结构，只在新建时使用一次
+// 内容模板：起步结构，在编辑器「从模板引入」时深拷贝一次
 interface ContentTemplate {
   id: string;
   name: string;
   kind: 'generic' | 'datamodel' | 'tree';
   preset: Preset;
-  structure: Structure;              // 深拷贝进新文档
+  structure: Structure;              // 深拷贝并合并进当前文档
 }
 ```
 
 - 外观模板跨图类型复用，渲染层映射为 CSS 变量；换模板只改 `templateId`
-- 内容模板在新建时深拷贝进文档，`contentTemplateId` 仅作溯源
+- 内容模板在编辑器内引入时深拷贝进当前文档，`contentTemplateId` 仅作溯源
 - 修改任一模板文件，都不得影响已存在的文档
 
 ## 四、目录结构
@@ -255,9 +255,9 @@ draw-it/
 
 ### 6.2 新建文件
 
-1. 用户选择 `kind` + `preset` + 外观模板，可选一个内容模板，输入标题
-2. `createDoc()` 生成文档；若选了内容模板，深拷贝其 `structure` 作为初始结构
-3. 内容模板 id 只写入 `contentTemplateId` 作溯源，不建立运行时依赖
+1. 用户只选择类型（`preset`）并输入标题；类型默认取上次使用值，缩略图末尾的新建卡片默认流程图
+2. `createDoc()` 生成空白文档（外观模板固定 `default`，进入编辑器后可随时切换）
+3. 内容模板不在新建流程中出现，改为编辑器内「从模板引入」
 4. 写入磁盘，失败则提示且不进入编辑器
 5. 更新索引，写入占位缩略图，延后渲染真实缩略图
 
@@ -302,11 +302,12 @@ draw-it/
 3. 输出仅覆盖非 pinned 节点的坐标
 4. 完成后一次性提交布局命令，可整体撤销
 
-### 6.8 切换模板
+### 6.8 切换与引入模板
 
-1. 修改 `doc.templateId`，仅此一个字段
-2. `renderer/theme` 重新注入 CSS 变量
+1. 外观模板与配色方案统一在编辑器顶栏「主题」弹层中切换
+2. 修改 `doc.templateId` / `colorSchemeId`，只影响渲染层样式变量
 3. 文档的 `structure` 与 `layout` 不发生任何变化
+4. 内容模板从编辑器「从模板引入」，深拷贝节点/连线/分组并偏移到现有内容右侧，可一次撤销回退；`contentTemplateId` 仅作溯源
 
 ## 七、性能实现约束
 

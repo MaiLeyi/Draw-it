@@ -215,6 +215,63 @@ export function insertWaypoint(
   };
 }
 
+/** 找到与目标点重合（误差范围内）的折点下标，找不到返回 -1 */
+export function findWaypointIndex(
+  waypoints: Point[],
+  at: Point,
+  tolerance = 0.6
+): number {
+  for (let index = 0; index < waypoints.length; index += 1) {
+    const point = waypoints[index];
+    if (
+      Math.abs(point.x - at.x) <= tolerance &&
+      Math.abs(point.y - at.y) <= tolerance
+    ) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+/** 若已存在重合折点则复用其下标，否则按沿线顺序插入新折点 */
+export function ensureWaypoint(
+  route: RoutedEdge,
+  waypoints: Point[],
+  at: Point
+): WaypointInsertion {
+  const existing = findWaypointIndex(waypoints, at);
+  if (existing >= 0) {
+    return { waypoints: waypoints.map((point) => ({ ...point })), index: existing };
+  }
+  return insertWaypoint(route, waypoints, at);
+}
+
+/** 去掉重合与共线的冗余折点，避免反复拖动后堆积出一堆无意义折点 */
+export function pruneWaypoints(waypoints: Point[]): Point[] {
+  const deduped: Point[] = [];
+  for (const point of waypoints) {
+    const last = deduped[deduped.length - 1];
+    if (!last || Math.abs(last.x - point.x) > 0.01 || Math.abs(last.y - point.y) > 0.01) {
+      deduped.push({ x: point.x, y: point.y });
+    }
+  }
+  if (deduped.length < 3) return deduped;
+  const result: Point[] = [deduped[0]];
+  for (let index = 1; index < deduped.length - 1; index += 1) {
+    const previous = result[result.length - 1];
+    const current = deduped[index];
+    const next = deduped[index + 1];
+    const collinear =
+      (Math.abs(previous.x - current.x) < 0.01 &&
+        Math.abs(current.x - next.x) < 0.01) ||
+      (Math.abs(previous.y - current.y) < 0.01 &&
+        Math.abs(current.y - next.y) < 0.01);
+    if (!collinear) result.push(current);
+  }
+  result.push(deduped[deduped.length - 1]);
+  return result;
+}
+
 export function routeEdge(input: RouteInput): RoutedEdge {
   const { source, target, fromSide, toSide, waypoints } = input;
   const start = anchorOf(source, fromSide);

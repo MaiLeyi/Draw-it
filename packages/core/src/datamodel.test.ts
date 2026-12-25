@@ -5,6 +5,7 @@ import {
   createEntityAt,
   createEntityNode,
   deriveCardinality,
+  docViewMode,
   DocSession,
   entityCardSize,
   entityNaturalKey,
@@ -296,6 +297,16 @@ describe("导入合并", () => {
 function productKey(node: { data?: Record<string, unknown> }): string {
   return entityNaturalKey(node.data as unknown as EntityData);
 }
+
+describe("视图模式", () => {
+  it("数据库图固定为物理模型，旧的逻辑视图设置不再生效", () => {
+    const doc = makeDoc();
+    doc.meta = { ...doc.meta, viewMode: "logical" };
+    expect(docViewMode(doc)).toBe("physical");
+    doc.preset = "er";
+    expect(docViewMode(doc)).toBe("physical");
+  });
+});
 
 describe("读取校正", () => {
   it("校正 text、id 与 size.h，并迁移所有引用", () => {

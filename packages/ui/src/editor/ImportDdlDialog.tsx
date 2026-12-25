@@ -20,7 +20,6 @@ export interface ImportApplyOptions {
 interface ImportDdlDialogProps {
   doc: DiagramDoc;
   initialText?: string;
-  targetIsNewDoc?: boolean;
   onClose: () => void;
   onApply: (options: ImportApplyOptions) => void;
 }
@@ -28,7 +27,6 @@ interface ImportDdlDialogProps {
 export function ImportDdlDialog({
   doc,
   initialText,
-  targetIsNewDoc = false,
   onClose,
   onApply
 }: ImportDdlDialogProps): JSX.Element {
@@ -163,12 +161,6 @@ export function ImportDdlDialog({
             <IconClose />
           </button>
         </div>
-
-        {targetIsNewDoc ? (
-          <div className="ddl-target-banner">
-            当前是通用文档：应用后会新建一个数据库图文档，当前文档不会被修改。
-          </div>
-        ) : null}
 
         <div className="ddl-body">
           <div className="ddl-pane">
@@ -376,8 +368,7 @@ export function ImportDdlDialog({
             取消
           </button>
           <button type="button" className="btn primary" disabled={applyDisabled} onClick={apply}>
-            {targetIsNewDoc ? "新建并应用" : "应用"}
-            {diff ? `（新增 ${diff.total.added} · 更新 ${diff.total.updated}）` : ""}
+            {diff ? `应用（新增 ${diff.total.added} · 更新 ${diff.total.updated}）` : "应用"}
           </button>
         </div>
       </div>

@@ -165,18 +165,6 @@ export function App(): JSX.Element {
     [folderRel]
   );
 
-  const handleCreateImportedDoc = useCallback(
-    async (doc: DiagramDoc, title: string) => {
-      const result = await window.api.createDoc({ dirRel: folderRel, title, doc });
-      if (!result.ok || !result.data) throw new Error(result.error ?? "创建文件失败");
-      const refresh = await window.api.refreshProject();
-      if (refresh.ok && refresh.data) setSnapshot(refresh.data);
-      setOpened({ relPath: result.data.relPath, doc: result.data.doc });
-      setMissing(false);
-      setRecent(await window.api.getRecent());
-    },
-    [folderRel]
-  );
 
   const handleCreateFolder = useCallback(    async (dirRel: string, name: string) => {
       const result = await window.api.createFolder(dirRel, name);
@@ -265,7 +253,6 @@ export function App(): JSX.Element {
           onExportPng={handleExport}
           onExportSql={handleExportSql}
           onRevealSql={(filePath) => void window.api.revealFile({ filePath })}
-          onCreateImportedDoc={handleCreateImportedDoc}
           onDirtyChange={(dirty) => void window.api.setDirty(dirty)}
         />
       ) : snapshot ? (

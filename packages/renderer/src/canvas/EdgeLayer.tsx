@@ -11,9 +11,11 @@ import {
 } from "@drawit/core";
 import { anchorOf, nearestSide, rectCenter } from "../geometry";
 import {
-  insertWaypoint,
+  ensureWaypoint,
   pointAlong,
   polylineLength,
+  projectOnPolyline,
+  pruneWaypoints,
   routeEdge,
   type RoutedEdge
 } from "../routing";
@@ -80,10 +82,13 @@ function labelWidth(text: string): number {
 
 interface HandleDrag {
   edgeId: string;
-  index: number;
+  /** 被拖动的折点下标；平移线段时同时包含两端的两个折点 */
+  indices: number[];
   points: Point[];
   start: Point;
-  original: Point;
+  originals: Point[];
+  /** x / y 表示整段沿垂直方向平移，free 表示单点自由拖动 */
+  axis: "x" | "y" | "free";
 }
 
 export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
@@ -145,10 +150,11 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     const start = screenToFlowPosition({ x: event.clientX, y: event.clientY });
     const next: HandleDrag = {
       edgeId: edge.id,
-      index,
+      indices: [index],
       points,
       start,
-      original: points[index]
+      originals: [points[index]],
+      axis: "free"
     };
     setDrag(next);
     dragRef.current = next;
@@ -156,10 +162,14 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
   };
 
   const applyDragMove = (current: HandleDrag, flow: Point) => {
-    const dx = flow.x - current.start.x;
-    const dy = flow.y - current.start.y;
-    let x = snap(current.original.x + dx);
-    let y = snap(current.original.y + dy);
+    let dx = flow.x - current.start.x;
+    let dy = flow.y - current.start.y;
+    // 线段平移只沿垂直方向移动
+    if (current.axis === "x") dy = 0;
+    if (current.axis === "y") dx = 0;
+    const anchor = current.originals[0];
+    let x = snap(anchor.x + dx);
+    let y = snap(anchor.y + dy);
     // 折点吸附：靠近其它节点的中心/边时对齐，并给出参考线
     const xs: number[] = [];
     const ys: number[] = [];
@@ -170,12 +180,16 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     }
     const tolerance = 5;
     let alignedX: number | null = null;
-    for (const candidate of xs) {
-      if (Math.abs(candidate - x) <= tolerance) alignedX = candidate;
+    if (current.axis !== "y") {
+      for (const candidate of xs) {
+        if (Math.abs(candidate - x) <= tolerance) alignedX = candidate;
+      }
     }
     let alignedY: number | null = null;
-    for (const candidate of ys) {
-      if (Math.abs(candidate - y) <= tolerance) alignedY = candidate;
+    if (current.axis !== "x") {
+      for (const candidate of ys) {
+        if (Math.abs(candidate - y) <= tolerance) alignedY = candidate;
+      }
     }
     if (alignedX !== null) x = alignedX;
     if (alignedY !== null) y = alignedY;
@@ -183,7 +197,16 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
       x: alignedX === null ? [] : [alignedX],
       y: alignedY === null ? [] : [alignedY]
     });
-    const points = current.points.map((p, index) => (index === current.index ? { x, y } : p));
+    const shiftX = x - anchor.x;
+    const shiftY = y - anchor.y;
+    const points = current.points.map((point, index) => {
+      const slot = current.indices.indexOf(index);
+      if (slot < 0) return point;
+      return {
+        x: current.originals[slot].x + shiftX,
+        y: current.originals[slot].y + shiftY
+      };
+    });
     const next = { ...current, points };
     dragRef.current = next;
     setDrag(next);
@@ -198,7 +221,10 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     );
   };
 
-  /** 选中连线后，在线上按下拖动即在落点插入折点并继续拖动 */
+  /**
+   * 在线上拖动：按住某一段时整段沿垂直方向平移，保持正交；
+   * 只有紧贴节点的首末段退回「插入单点」的弯曲方式，避免把端点拽离节点。
+   */
   const startBend = (
     event: React.PointerEvent<SVGPathElement>,
     edge: DiagramEdge,
@@ -208,6 +234,10 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
     event.stopPropagation();
     event.preventDefault();
     const start = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    const projection = projectOnPolyline(route.points, start);
+    const segment = projection.segment;
+    const points = route.points;
+    const movable = segment > 0 && segment < points.length - 2;
     let begun = false;
     const move = (nativeEvent: PointerEvent) => {
       const flow = screenToFlowPosition({
@@ -216,19 +246,47 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
       });
       if (!begun) {
         if (Math.hypot(flow.x - start.x, flow.y - start.y) < 3) return;
-        const inserted = insertWaypoint(route, edge.waypoints ?? [], start);
+        if (movable) {
+          const a = points[segment];
+          const b = points[segment + 1];
+          // 冻结当前整条折线为折点后再平移这一段，避免每次拖动都重新推导拐点、越拖越乱
+          const frozen = points.slice(1, -1).map((point) => ({ ...point }));
+          const firstIndex = segment - 1;
+          const secondIndex = segment;
+          const next: HandleDrag = {
+            edgeId: edge.id,
+            indices: [firstIndex, secondIndex],
+            points: frozen,
+            start,
+            originals: [frozen[firstIndex], frozen[secondIndex]],
+            axis: Math.abs(a.x - b.x) < 0.01 ? "x" : "y"
+          };
+          begun = true;
+          dragRef.current = next;
+          setDrag(next);
+          return;
+        }
+        // 首末段贴着节点，改为拖动相邻折点；没有折点时只在当前位置插入一次，
+        // 反复拖动不会每次都新增折点
+        const adjacent =
+          segment === 0
+            ? route.interior[0]
+            : route.interior[route.interior.length - 1];
+        const seed = adjacent ?? { x: projection.point.x, y: projection.point.y };
+        const inserted = ensureWaypoint(route, edge.waypoints ?? [], seed);
         const point = {
           x: snap(inserted.waypoints[inserted.index].x),
           y: snap(inserted.waypoints[inserted.index].y)
         };
         const next: HandleDrag = {
           edgeId: edge.id,
-          index: inserted.index,
+          indices: [inserted.index],
           points: inserted.waypoints.map((item, index) =>
             index === inserted.index ? point : item
           ),
           start,
-          original: point
+          originals: [point],
+          axis: "free"
         };
         begun = true;
         dragRef.current = next;
@@ -303,7 +361,7 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
   const endHandleDrag = () => {
     const current = dragRef.current;
     if (!current) return;
-    onWaypoints(current.edgeId, current.points);
+    onWaypoints(current.edgeId, pruneWaypoints(current.points));
     dragRef.current = null;
     setDrag(null);
     setHandleGuides({ x: [], y: [] });
@@ -337,7 +395,19 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
           markerUnits="userSpaceOnUse"
           orient="auto"
         >
-          <path d="M1 1 L7 4 L1 7 Z" fill="var(--edge)" />
+          <path d="M1 1 L7 4 L1 7 Z" fill="context-stroke" />
+        </marker>
+        <marker
+          id="drawit-arrow-start"
+          viewBox="0 0 8 8"
+          refX="7"
+          refY="4"
+          markerWidth="8"
+          markerHeight="8"
+          markerUnits="userSpaceOnUse"
+          orient="auto-start-reverse"
+        >
+          <path d="M1 1 L7 4 L1 7 Z" fill="context-stroke" />
         </marker>
         <marker
           id="drawit-arrow-sel"
@@ -396,7 +466,9 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
             doc.colorSchemeId,
           dark
         );
-        const stroke = selected ? "var(--sel)" : sourceScheme.line;
+        const stroke = edge.color ?? sourceScheme.line;
+        const baseWidth = edge.width ?? 1.6;
+        const lineWidth = selected ? baseWidth + 0.6 : inFocus ? baseWidth + 1 : hovered ? baseWidth + 0.4 : baseWidth;
         const total = polylineLength(route.points);
         const startPoint = pointAlong(route.points, Math.min(30, total / 2));
         const endPoint = pointAlong(route.points, Math.max(total - 30, total / 2));
@@ -460,19 +532,32 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
                 onEditLabel(edge.id, labelPoint);
               }}
             />
+            {selected ? (
+              // 选中高亮用外发光，线本身保持用户设置的颜色
+              <path
+                d={route.path}
+                fill="none"
+                stroke="var(--sel)"
+                strokeOpacity={0.16}
+                strokeWidth={lineWidth + 4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray={edge.dashed ? "6 5" : undefined}
+                style={{ pointerEvents: "none" }}
+              />
+            ) : null}
             <path
               d={route.path}
               fill="none"
-              stroke={selected ? "var(--sel)" : stroke}
-              strokeWidth={selected ? 2.2 : inFocus ? 2.6 : hovered ? 2 : 1.6}
+              stroke={stroke}
+              strokeWidth={lineWidth}
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeDasharray={edge.dashed ? "6 5" : undefined}
-              markerEnd={
-                edge.arrow === false
-                  ? undefined
-                  : `url(#${selected ? "drawit-arrow-sel" : "drawit-arrow"})`
+              markerStart={
+                edge.arrowStart ? "url(#drawit-arrow-start)" : undefined
               }
+              markerEnd={edge.arrow === false ? undefined : "url(#drawit-arrow)"}
               style={{ pointerEvents: "none" }}
             />
             {edge.label ? (
@@ -861,30 +946,52 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
       })}
     </svg>
     {selectedRoute && selectedEdge ? (
-      <svg
-        className="edge-overlay"
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 0,
-          width: 1,
-          height: 1,
-          overflow: "visible",
-          pointerEvents: "none",
-          zIndex: 1000
-        }}
-      >
-        <path
-          d={selectedRoute.path}
-          fill="none"
-          stroke="var(--sel)"
-          strokeWidth={2.4}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeDasharray={selectedEdge.dashed ? "6 5" : undefined}
-          markerEnd={selectedEdge.arrow === false ? undefined : "url(#drawit-arrow-sel)"}
-        />
-      </svg>
+      (() => {
+        const overlayScheme = schemeColors(
+          doc.structure.nodes.find((node) => node.id === selectedEdge.from.node)
+            ?.colorSchemeId ?? doc.colorSchemeId,
+          dark
+        );
+        const overlayStroke = selectedEdge.color ?? overlayScheme.line;
+        const overlayWidth = (selectedEdge.width ?? 1.6) + 0.6;
+        return (
+          <svg
+            className="edge-overlay"
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              width: 1,
+              height: 1,
+              overflow: "visible",
+              pointerEvents: "none",
+              zIndex: 1000
+            }}
+          >
+            <path
+              d={selectedRoute.path}
+              fill="none"
+              stroke="var(--sel)"
+              strokeOpacity={0.16}
+              strokeWidth={overlayWidth + 4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray={selectedEdge.dashed ? "6 5" : undefined}
+            />
+            <path
+              d={selectedRoute.path}
+              fill="none"
+              stroke={overlayStroke}
+              strokeWidth={overlayWidth}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray={selectedEdge.dashed ? "6 5" : undefined}
+              markerStart={selectedEdge.arrowStart ? "url(#drawit-arrow-start)" : undefined}
+              markerEnd={selectedEdge.arrow === false ? undefined : "url(#drawit-arrow)"}
+            />
+          </svg>
+        );
+      })()
     ) : null}
     </>
   );

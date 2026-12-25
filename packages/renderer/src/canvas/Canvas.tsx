@@ -1293,26 +1293,14 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
           hostRef={hostRef}
           anchor={toolbarInfo.anchor}
           mode={toolbarInfo.mode}
-          dashed={toolbarInfo.edge?.dashed}
-          arrow={toolbarInfo.edge?.arrow}
-          labelPlace={toolbarInfo.edge?.labelPlace}
-          onToggleDashed={() => {
+          edge={toolbarInfo.edge ?? null}
+          onEdgeStyle={(patch) => {
             const edge = toolbarInfo.edge;
             if (!edge) return;
-            commit((draft) =>
-              updateEdge(draft, edge.id, { dashed: !edge.dashed })
-            );
-          }}
-          onToggleArrow={() => {
-            const edge = toolbarInfo.edge;
-            if (!edge) return;
-            commit((draft) =>
-              updateEdge(draft, edge.id, { arrow: edge.arrow === false })
-            );
-          }}
-          onLabelPlace={(place) => {
-            const edge = toolbarInfo.edge;
-            if (edge) handleLabelPlace(edge.id, place);
+            const next: Partial<DiagramEdge> = { ...patch };
+            // 空字符串表示恢复跟随主题
+            if (patch.color === "") next.color = undefined;
+            commit((draft) => updateEdge(draft, edge.id, next));
           }}
           onEditText={editSelectedText}
           onDuplicate={duplicateSelection}

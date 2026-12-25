@@ -1,18 +1,21 @@
 import { useEffect } from "react";
 import {
-  CONTENT_TEMPLATES,
+  contentTemplatesForPreset,
   PRESET_LABELS,
-  type ContentTemplate
+  type ContentTemplate,
+  type Preset
 } from "@drawit/core";
 import { flowThumb } from "../project/DocThumb";
 import { IconClose } from "../icons";
 
 interface TemplateImportDialogProps {
+  preset: Preset;
   onClose: () => void;
   onApply: (template: ContentTemplate) => void;
 }
 
 export function TemplateImportDialog({
+  preset,
   onClose,
   onApply
 }: TemplateImportDialogProps): JSX.Element {
@@ -23,6 +26,8 @@ export function TemplateImportDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  const templates = contentTemplatesForPreset(preset);
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -42,7 +47,7 @@ export function TemplateImportDialog({
           模板会作为新内容合并进当前文件，已有节点不受影响；引入后可用 Cmd/Ctrl+Z 撤销。
         </div>
         <div className="starter-grid">
-          {CONTENT_TEMPLATES.map((template) => (
+          {templates.map((template) => (
             <button
               key={template.id}
               type="button"
@@ -61,6 +66,9 @@ export function TemplateImportDialog({
             </button>
           ))}
         </div>
+        {templates.length === 0 ? (
+          <div className="note">当前图类型暂无可用模板。</div>
+        ) : null}
         <div className="modal-foot">
           <span className="hint">内容模板只用于生成起步结构，引入后与模板完全解耦。</span>
           <span className="spacer" />

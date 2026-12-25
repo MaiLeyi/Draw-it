@@ -92,6 +92,9 @@ const edgeSchema = z
     waypoints: z.array(pointSchema).optional(),
     dashed: z.boolean().optional(),
     arrow: z.boolean().optional(),
+    arrowStart: z.boolean().optional(),
+    width: z.number().optional(),
+    color: z.string().optional(),
     labelPlace: z.enum(["middle", "start", "end"]).optional(),
     fkRefs: z.array(fkRefSchema).optional(),
     cardinality: z.enum(["1:1", "1:N"]).optional()

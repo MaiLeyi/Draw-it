@@ -1600,6 +1600,70 @@ svg {
   background: var(--line-strong);
 }
 
+/* 连线样式下拉 */
+.float-toolbar .ft-anchor {
+  position: relative;
+  display: flex;
+}
+.float-toolbar .ft-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  z-index: 50;
+  white-space: nowrap;
+}
+.float-toolbar .ft-pop button {
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.float-toolbar .ft-pop button:hover {
+  color: var(--text);
+}
+.float-toolbar .ft-pop button.on {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.float-toolbar .ft-pop button svg {
+  width: 18px;
+  height: 12px;
+}
+.float-toolbar .ft-color-current {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: var(--edge);
+}
+.float-toolbar .ft-color-current.theme {
+  background: conic-gradient(#22c55e, #3b82f6, #8b5cf6, #f59e0b, #ef4444, #06b6d4, #22c55e);
+}
+.float-toolbar .ft-color-dot {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+}
+.float-toolbar .ft-color-dot.on {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.float-toolbar .ft-color-theme {
+  background: conic-gradient(#22c55e, #3b82f6, #8b5cf6, #f59e0b, #ef4444, #06b6d4, #22c55e);
+}
+
 /* 主题弹层（配色方案即主题） */
 .theme-pop {
   width: 340px;

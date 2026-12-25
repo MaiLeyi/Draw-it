@@ -143,10 +143,9 @@ export function docDialect(doc: DiagramDoc): Dialect {
   return doc.preset === "er" ? "postgresql" : "mysql";
 }
 
-export function docViewMode(doc: DiagramDoc): ViewMode {
-  const value = doc.meta?.viewMode;
-  if (value === "logical" || value === "physical") return value;
-  return doc.preset === "er" ? "logical" : "physical";
+/** 数据库图只保留物理模型视图 */
+export function docViewMode(_doc: DiagramDoc): ViewMode {
+  return "physical";
 }
 
 export function docDefaultSchema(doc: DiagramDoc): string | undefined {

@@ -1,33 +1,81 @@
+import { useEffect, useRef, useState } from "react";
 import { useViewport } from "@xyflow/react";
 import type { Point } from "@drawit/core";
+
+export interface EdgeStylePatch {
+  dashed?: boolean;
+  width?: number;
+  color?: string;
+  arrow?: boolean;
+  arrowStart?: boolean;
+}
+
+export interface EdgeToolbarState {
+  dashed?: boolean;
+  width?: number;
+  color?: string;
+  arrow?: boolean;
+  arrowStart?: boolean;
+}
 
 interface SelectionToolbarProps {
   hostRef: React.RefObject<HTMLDivElement | null>;
   anchor: Point;
   mode: "edge" | "node";
-  dashed?: boolean;
-  arrow?: boolean;
-  labelPlace?: "middle" | "start" | "end";
-  onToggleDashed: () => void;
-  onToggleArrow: () => void;
-  onLabelPlace: (place: "middle" | "start" | "end") => void;
+  edge?: EdgeToolbarState | null;
+  onEdgeStyle: (patch: EdgeStylePatch) => void;
   onEditText: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }
 
+const WIDTH_OPTIONS = [
+  { value: 1.2, label: "细" },
+  { value: 1.8, label: "中" },
+  { value: 2.6, label: "粗" }
+];
+
+const COLOR_OPTIONS = [
+  { value: "#22C55E", label: "绿" },
+  { value: "#3B82F6", label: "蓝" },
+  { value: "#8B5CF6", label: "紫" },
+  { value: "#F59E0B", label: "橙" },
+  { value: "#EF4444", label: "红" },
+  { value: "#06B6D4", label: "青" },
+  { value: "#64748B", label: "灰" }
+];
+
 /** 选中对象旁的浮出工具条；跟随视口缩放/平移，自身不参与 React Flow 布局 */
 export function SelectionToolbar(props: SelectionToolbarProps): JSX.Element | null {
   const viewport = useViewport();
   const host = props.hostRef.current;
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [panel, setPanel] = useState<"width" | "color" | null>(null);
+
+  useEffect(() => {
+    if (!panel) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setPanel(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [panel]);
+
   if (!host) return null;
   const rect = host.getBoundingClientRect();
   const left = props.anchor.x * viewport.zoom + viewport.x - rect.left;
   const top = props.anchor.y * viewport.zoom + viewport.y - rect.top;
   const scale = Math.min(1, Math.max(0.72, viewport.zoom));
 
+  const edge = props.edge;
+  const edgeWidth = edge?.width ?? 1.6;
+  const edgeDashed = Boolean(edge?.dashed);
+  const endArrow = edge?.arrow !== false;
+
   return (
     <div
+      ref={rootRef}
       className={`float-toolbar float-toolbar-${props.mode}`}
       style={{
         left,
@@ -42,63 +90,107 @@ export function SelectionToolbar(props: SelectionToolbarProps): JSX.Element | nu
         <>
           <button
             type="button"
-            className={props.dashed ? "" : "on"}
-            title="实线"
-            onClick={props.onToggleDashed}
+            className={edgeDashed ? "on" : ""}
+            title={edgeDashed ? "虚线（点击切换为实线）" : "实线（点击切换为虚线）"}
+            onClick={() => props.onEdgeStyle({ dashed: !edgeDashed })}
           >
             <svg viewBox="0 0 18 10" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <path d="M1 5h16" />
+              {edgeDashed ? (
+                <path d="M1 5h4M8 5h4M15 5h2" />
+              ) : (
+                <path d="M1 5h16" />
+              )}
             </svg>
           </button>
-          <button
-            type="button"
-            className={props.dashed ? "on" : ""}
-            title="虚线"
-            onClick={props.onToggleDashed}
-          >
-            <svg viewBox="0 0 18 10" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <path d="M1 5h4M8 5h4M15 5h2" />
-            </svg>
-          </button>
-          <span className="ft-divider" />
-          <button
-            type="button"
-            className={props.arrow === false ? "" : "on"}
-            title="有箭头"
-            onClick={props.onToggleArrow}
-          >
-            <svg viewBox="0 0 18 10" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <path d="M1 5h13M11 2l3 3-3 3" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className={props.arrow === false ? "on" : ""}
-            title="无箭头"
-            onClick={props.onToggleArrow}
-          >
-            <svg viewBox="0 0 18 10" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <path d="M1 5h16" />
-            </svg>
-          </button>
-          <span className="ft-divider" />
-          {(
-            [
-              { place: "middle" as const, label: "中" },
-              { place: "start" as const, label: "起" },
-              { place: "end" as const, label: "终" }
-            ]
-          ).map((option) => (
+
+          <div className="ft-anchor">
             <button
-              key={option.place}
               type="button"
-              className={(props.labelPlace ?? "middle") === option.place ? "on" : ""}
-              title={`标签在${option.place === "middle" ? "中间" : option.place === "start" ? "起点" : "终点"}`}
-              onClick={() => props.onLabelPlace(option.place)}
+              className={panel === "width" ? "on" : ""}
+              title="粗细"
+              onClick={() => setPanel(panel === "width" ? null : "width")}
             >
-              {option.label}
+              <svg viewBox="0 0 18 10" fill="none" stroke="currentColor">
+                <path d="M2 5h14" strokeWidth={Math.max(1, edgeWidth)} />
+              </svg>
             </button>
-          ))}
+            {panel === "width" ? (
+              <div className="ft-pop">
+                {WIDTH_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={Math.abs(edgeWidth - option.value) < 0.01 ? "on" : ""}
+                    title={`粗细：${option.label}`}
+                    onClick={() => props.onEdgeStyle({ width: option.value })}
+                  >
+                    <svg viewBox="0 0 18 12" fill="none" stroke="currentColor">
+                      <path d="M2 6h14" strokeWidth={Math.max(1, option.value)} />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            className={edge?.arrowStart ? "on" : ""}
+            title="起点箭头"
+            onClick={() => props.onEdgeStyle({ arrowStart: !edge?.arrowStart })}
+          >
+            <svg viewBox="0 0 18 10" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M16 5H4M7 2 4 5l3 3" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className={endArrow ? "on" : ""}
+            title="终点箭头"
+            onClick={() => props.onEdgeStyle({ arrow: !endArrow })}
+          >
+            <svg viewBox="0 0 18 10" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M2 5h12M11 2l3 3-3 3" />
+            </svg>
+          </button>
+
+          <div className="ft-anchor">
+            <button
+              type="button"
+              className={panel === "color" ? "on" : ""}
+              title={edge?.color ? "线条颜色" : "线条颜色：跟随主题"}
+              onClick={() => setPanel(panel === "color" ? null : "color")}
+            >
+              <span
+                className={`ft-color-current ${edge?.color ? "" : "theme"}`}
+                style={edge?.color ? { background: edge.color } : undefined}
+              />
+            </button>
+            {panel === "color" ? (
+              <div className="ft-pop">
+                <button
+                  type="button"
+                  className={`ft-color-dot ft-color-theme ${edge?.color ? "" : "on"}`}
+                  title="跟随主题"
+                  onClick={() => props.onEdgeStyle({ color: "" })}
+                />
+                {COLOR_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`ft-color-dot ${
+                      edge?.color === option.value ? "on" : ""
+                    }`}
+                    style={{ background: option.value }}
+                    title={option.label}
+                    onClick={() => props.onEdgeStyle({ color: option.value })}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
+
           <span className="ft-divider" />
           <button type="button" className="ft-danger" title="删除连线" onClick={props.onDelete}>
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">

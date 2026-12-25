@@ -1,4 +1,4 @@
-import type { Kind, ShapeType } from "@drawit/core";
+import type { Kind, Preset, ShapeType } from "@drawit/core";
 import {
   IconLink,
   IconShapeDecision,
@@ -10,12 +10,19 @@ import {
 
 interface PaletteProps {
   kind: Kind;
+  preset: Preset;
   tool: "select" | "edge" | "text";
   onToolChange: (tool: "select" | "edge" | "text") => void;
   onAddShape: (type: ShapeType | "entity") => void;
 }
 
-const SHAPES: Array<{ type: ShapeType; label: string; icon: JSX.Element }> = [
+interface ShapeItem {
+  type: ShapeType;
+  label: string;
+  icon: JSX.Element;
+}
+
+const FLOW_SHAPES: ShapeItem[] = [
   { type: "rect", label: "矩形", icon: <IconShapeRect /> },
   { type: "round", label: "圆角", icon: <IconShapeRound /> },
   { type: "decision", label: "判断", icon: <IconShapeDecision /> },
@@ -23,7 +30,34 @@ const SHAPES: Array<{ type: ShapeType; label: string; icon: JSX.Element }> = [
   { type: "text", label: "文本", icon: <IconShapeText /> }
 ];
 
-const DEPLOY_SHAPES: Array<{ type: ShapeType; label: string; icon: JSX.Element }> = [
+const ARCH_SHAPES: ShapeItem[] = [
+  { type: "rect", label: "模块", icon: <IconShapeRect /> },
+  { type: "round", label: "服务", icon: <IconShapeRound /> },
+  {
+    type: "database",
+    label: "存储",
+    icon: (
+      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <ellipse cx="15" cy="6" rx="9" ry="3" />
+        <path d="M6 6v10c0 1.7 4 3 9 3s9-1.3 9-3V6" />
+        <path d="M6 11c0 1.7 4 3 9 3s9-1.3 9-3" />
+      </svg>
+    )
+  },
+  {
+    type: "gateway",
+    label: "网关",
+    icon: (
+      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <rect x="4" y="7" width="22" height="8" rx="4" />
+        <path d="M10 11h10M17 8l3 3-3 3" />
+      </svg>
+    )
+  },
+  { type: "text", label: "注释", icon: <IconShapeText /> }
+];
+
+const DEPLOY_SHAPES: ShapeItem[] = [
   {
     type: "server",
     label: "服务器",
@@ -77,7 +111,25 @@ const ENTITY_ICON = (
   </svg>
 );
 
-export function Palette({ kind, tool, onToolChange, onAddShape }: PaletteProps): JSX.Element {
+/** 按图类型给出对应的形状集合，流程图形状不会出现在部署图里，反之亦然 */
+function shapesForPreset(preset: Preset): { label: string; shapes: ShapeItem[] } {
+  switch (preset) {
+    case "deploy":
+      return { label: "部署图元", shapes: DEPLOY_SHAPES };
+    case "architecture":
+      return { label: "架构图形状", shapes: ARCH_SHAPES };
+    default:
+      return { label: "流程图形状", shapes: FLOW_SHAPES };
+  }
+}
+
+export function Palette({
+  kind,
+  preset,
+  tool,
+  onToolChange,
+  onAddShape
+}: PaletteProps): JSX.Element {
   if (kind === "datamodel") {
     return (
       <aside className="palette">
@@ -113,11 +165,13 @@ export function Palette({ kind, tool, onToolChange, onAddShape }: PaletteProps):
     );
   }
 
+  const { label, shapes } = shapesForPreset(preset);
+
   return (
     <aside className="palette">
-      <div className="sec-label">流程图形状</div>
+      <div className="sec-label">{label}</div>
       <div className="shape-grid">
-        {SHAPES.map((shape) => (
+        {shapes.map((shape) => (
           <button
             key={shape.type}
             type="button"
@@ -142,26 +196,6 @@ export function Palette({ kind, tool, onToolChange, onAddShape }: PaletteProps):
           <IconLink size={22} />
           连接点
         </button>
-      </div>
-
-      <div className="sec-label">部署图元</div>
-      <div className="shape-grid">
-        {DEPLOY_SHAPES.map((shape) => (
-          <button
-            key={shape.type}
-            type="button"
-            className="shape-btn"
-            draggable
-            onClick={() => onAddShape(shape.type)}
-            onDragStart={(event) => {
-              event.dataTransfer.setData("application/drawit-shape", shape.type);
-              event.dataTransfer.effectAllowed = "copy";
-            }}
-          >
-            {shape.icon}
-            {shape.label}
-          </button>
-        ))}
       </div>
 
       <div className="note">单击形状在视口中心创建，也可以直接把形状拖到画布上。</div>

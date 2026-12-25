@@ -4,7 +4,6 @@ import {
   cloneDoc,
   cloneValue,
   COLOR_SCHEMES,
-  createDoc,
   DocSession,
   docDefaultSchema,
   docDialect,
@@ -77,7 +76,6 @@ export interface EditorViewProps {
   onThumbnail?: (svg: string) => void;
   onExportPng: (dataUrl: string, title: string) => Promise<void>;
   onExportSql: (sql: string, title: string) => Promise<string | void>;
-  onCreateImportedDoc: (doc: DiagramDoc, title: string) => Promise<void>;
   onRevealSql?: (filePath: string) => void;
   onDirtyChange: (dirty: boolean) => void;
 }
@@ -351,40 +349,6 @@ export function EditorView(props: EditorViewProps): JSX.Element {
         dropUnrecognized: options.dropUnrecognized
       };
 
-      // 通用文档：导入后新建数据库图文档，当前文档保持不变
-      if (session.doc.kind !== "datamodel") {
-        const title = `${session.doc.title} 数据库图`;
-        const created = createDoc({
-          title,
-          kind: "datamodel",
-          preset: "database",
-          structure: { nodes: [], edges: [], groups: [] },
-          positions: {}
-        });
-        const result = applyImport(created, input);
-        if (result.added > 0) {
-          const layout = await runLayout({
-            nodes: created.structure.nodes.map((node) => ({ id: node.id, ...nodeSize(node) })),
-            edges: created.structure.edges.map((edge) => ({
-              from: edge.from.node,
-              to: edge.to.node
-            })),
-            pinned: [],
-            positions: created.layout.positions
-          });
-          for (const [id, position] of Object.entries(layout.positions)) {
-            created.layout.positions[id] = {
-              x: Math.round(position.x),
-              y: Math.round(position.y)
-            };
-          }
-        }
-        await props.onCreateImportedDoc(created, title);
-        setImportOpen(false);
-        notify(`已新建数据库图并导入 ${result.added} 张表`);
-        return;
-      }
-
       const next = cloneDoc(session.doc);
       const beforeIds = new Set(session.doc.structure.nodes.map((node) => node.id));
       const result = applyImport(next, input);
@@ -421,7 +385,7 @@ export function EditorView(props: EditorViewProps): JSX.Element {
         }
       });
     },
-    [notify, props.onCreateImportedDoc, readOnly, session]
+    [notify, readOnly, session]
   );
 
   const copySql = useCallback(
@@ -456,14 +420,6 @@ export function EditorView(props: EditorViewProps): JSX.Element {
       }
     },
     [notify, props.onExportSql, props.onRevealSql]
-  );
-
-  const switchViewMode = useCallback(
-    (mode: "logical" | "physical") => {
-      if (readOnly || docViewMode(session.doc) === mode) return;
-      session.updateMeta({ viewMode: mode });
-    },
-    [readOnly, session]
   );
 
   const handleBack = useCallback(async () => {
@@ -668,7 +624,7 @@ export function EditorView(props: EditorViewProps): JSX.Element {
           void doLayout();
           break;
         case "import-ddl":
-          if (!readOnly) setImportOpen(true);
+          if (!readOnly && session.doc.kind === "datamodel") setImportOpen(true);
           break;
         case "export-ddl":
           if (session.doc.kind === "datamodel") setExportDdlOpen(true);
@@ -774,24 +730,6 @@ export function EditorView(props: EditorViewProps): JSX.Element {
 
         <div className="topright">
           {doc.kind === "datamodel" ? (
-            <div className="seg view-mode-switch" title="切换渲染密度，不修改数据">
-              <button
-                type="button"
-                className={docViewMode(doc) === "logical" ? "on" : ""}
-                onClick={() => switchViewMode("logical")}
-              >
-                逻辑
-              </button>
-              <button
-                type="button"
-                className={docViewMode(doc) === "physical" ? "on" : ""}
-                onClick={() => switchViewMode("physical")}
-              >
-                物理
-              </button>
-            </div>
-          ) : null}
-          {doc.kind === "datamodel" ? (
             <>
               <button
                 type="button"
@@ -811,21 +749,17 @@ export function EditorView(props: EditorViewProps): JSX.Element {
               >
                 导出 DDL
               </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={readOnly}
+                title="导入 DDL"
+                onClick={() => setImportOpen(true)}
+              >
+                导入 DDL
+              </button>
             </>
           ) : null}
-          <button
-            type="button"
-            className="btn"
-            disabled={readOnly}
-            title={
-              doc.kind === "datamodel"
-                ? "导入 DDL"
-                : "导入 DDL 会新建一个数据库图文档，当前文档不变"
-            }
-            onClick={() => setImportOpen(true)}
-          >
-            导入 DDL
-          </button>
           {doc.kind !== "datamodel" ? (
             <button
               type="button"
@@ -980,6 +914,7 @@ export function EditorView(props: EditorViewProps): JSX.Element {
       <div className="editor">
         <Palette
           kind={doc.kind}
+          preset={doc.preset}
           tool={tool}
           onToolChange={setTool}
           onAddShape={(type) => {
@@ -1036,6 +971,7 @@ export function EditorView(props: EditorViewProps): JSX.Element {
 
       {templateOpen ? (
         <TemplateImportDialog
+          preset={doc.preset}
           onClose={() => setTemplateOpen(false)}
           onApply={applyContentTemplate}
         />
@@ -1044,7 +980,6 @@ export function EditorView(props: EditorViewProps): JSX.Element {
       {importOpen ? (
         <ImportDdlDialog
           doc={doc}
-          targetIsNewDoc={doc.kind !== "datamodel"}
           onClose={() => setImportOpen(false)}
           onApply={(options) => void handleImportApply(options)}
         />

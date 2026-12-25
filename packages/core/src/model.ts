@@ -71,6 +71,12 @@ export interface DiagramEdge {
   dashed?: boolean;
   /** 是否绘制箭头，缺省为 true */
   arrow?: boolean;
+  /** 起点是否绘制箭头，缺省不绘制 */
+  arrowStart?: boolean;
+  /** 线宽，缺省 1.6 */
+  width?: number;
+  /** 线色覆盖，缺省跟随配色方案 */
+  color?: string;
   /** 标签相对路由中点的偏移，用于用户拖动标签 */
   labelOffset?: Point;
   /** 标签位置：中点（默认）/ 靠近起点 / 靠近终点 */

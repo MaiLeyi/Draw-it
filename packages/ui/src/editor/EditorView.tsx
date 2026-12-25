@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  APPEARANCE_TEMPLATES,
   applyImport,
   cloneDoc,
   cloneValue,
@@ -18,7 +17,6 @@ import {
   nodeSize,
   setColorScheme,
   setNodeColorScheme,
-  setTemplate,
   schemeColors,
   uid,
   ungroup,
@@ -56,7 +54,6 @@ import { ExportDdlDialog } from "./ExportDdlDialog";
 import { EntitySearch } from "./EntitySearch";
 import { FkMappingEditor } from "./EntityInspector";
 import { TemplateImportDialog } from "./TemplateImportDialog";
-import { TemplatePreview } from "../project/DocThumb";
 import { ProjectSwitcher } from "../project/ProjectSwitcher";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -107,7 +104,6 @@ export function EditorView(props: EditorViewProps): JSX.Element {
   const [fkMappingEdgeId, setFkMappingEdgeId] = useState<string | null>(null);
   const [themeOpen, setThemeOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
-  const [beautifyScope, setBeautifyScope] = useState<"all" | "selection">("all");
   const [exportScope, setExportScope] = useState<"all" | "selection">("all");
   const [exportTransparent, setExportTransparent] = useState(false);
   const savingRef = useRef(false);
@@ -120,6 +116,7 @@ export function EditorView(props: EditorViewProps): JSX.Element {
   const dirty = useSyncExternalStore(subscribe, () => session.isDirty);
   const canUndo = useSyncExternalStore(subscribe, () => session.canUndo);
   const canRedo = useSyncExternalStore(subscribe, () => session.canRedo);
+  const hasSelection = selection.nodes.length > 0;
 
   const notify = useCallback(
     (text: string, error = false, action?: { label: string; onClick: () => void }) => {
@@ -217,34 +214,34 @@ export function EditorView(props: EditorViewProps): JSX.Element {
     [doc, layoutBusy, notify, readOnly, session]
   );
 
+  const handleAutoRoute = useCallback(() => {
+    if (readOnly) return;
+    const count = canvasRef.current?.autoRouteEdges() ?? 0;
+    if (count === 0) {
+      notify("当前没有可调整的连线", true);
+      return;
+    }
+    notify(`已自动调整 ${count} 条连线，绕开节点重新布线`);
+  }, [notify, readOnly]);
+
+  /** 主题即配色方案：有选中就只改选中节点，没有选中就改整图 */
   const applyScheme = useCallback(
-    (schemeId: string, followDoc = false) => {
+    (schemeId: string) => {
       if (readOnly) return;
-      const useSelection = beautifyScope === "selection" && selection.nodes.length > 0;
-      if (useSelection) {
-        commit((draft) =>
-          setNodeColorScheme(draft, selection.nodes, followDoc ? null : schemeId)
-        );
+      const selected = selection.nodes;
+      if (selected.length > 0) {
+        commit((draft) => setNodeColorScheme(draft, selected, schemeId));
       } else {
         commit((draft) => setColorScheme(draft, schemeId));
       }
-      const name = followDoc
-        ? "跟随整图"
-        : COLOR_SCHEMES.find((scheme) => scheme.id === schemeId)?.name ?? schemeId;
-      notify(`已应用配色：${name}`);
+      const name = COLOR_SCHEMES.find((scheme) => scheme.id === schemeId)?.name ?? schemeId;
+      notify(
+        selected.length > 0
+          ? `已应用主题「${name}」到 ${selected.length} 个节点`
+          : `已应用主题：${name}`
+      );
     },
-    [beautifyScope, commit, notify, readOnly, selection.nodes]
-  );
-
-  const applyTemplate = useCallback(
-    (templateId: string) => {
-      if (readOnly) return;
-      commit((draft) => setTemplate(draft, templateId));
-      const name =
-        APPEARANCE_TEMPLATES.find((template) => template.id === templateId)?.name ?? templateId;
-      notify(`已切换外观主题：${name}`);
-    },
-    [commit, notify, readOnly]
+    [commit, notify, readOnly, selection.nodes]
   );
 
   const applyContentTemplate = useCallback(
@@ -850,6 +847,19 @@ export function EditorView(props: EditorViewProps): JSX.Element {
             <IconLayout />
             {layoutBusy ? "布局中…" : "自动布局"}
           </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={readOnly || doc.structure.edges.length === 0}
+            title={
+              doc.structure.edges.length === 0
+                ? "当前没有连线"
+                : "自动调整连线：绕开节点重新布线（会覆盖已手动拖出的折点）"
+            }
+            onClick={handleAutoRoute}
+          >
+            自动调整连线
+          </button>
           <button type="button" className="btn" onClick={props.onToggleTheme}>
             {dark ? <IconSun /> : <IconMoon />}
             {dark ? "浅色" : "深色"}
@@ -859,7 +869,11 @@ export function EditorView(props: EditorViewProps): JSX.Element {
               type="button"
               className="btn"
               disabled={readOnly}
-              title="外观模板与配色方案"
+              title={
+                hasSelection
+                  ? `主题配色（应用到选中的 ${selection.nodes.length} 个节点）`
+                  : "主题配色（应用到整图）"
+              }
               onClick={() => setThemeOpen((value) => !value)}
             >
               主题
@@ -867,55 +881,15 @@ export function EditorView(props: EditorViewProps): JSX.Element {
             {themeOpen ? (
               <div className="export-pop theme-pop">
                 <div className="theme-section">
-                  外观模板
-                  <span className="chip muted">整图</span>
-                </div>
-                <div className="skin-grid">
-                  {APPEARANCE_TEMPLATES.map((template) => (
-                    <button
-                      key={template.id}
-                      type="button"
-                      className={`tpl ${template.id === doc.templateId ? "on" : ""}`}
-                      title={template.desc}
-                      onClick={() => applyTemplate(template.id)}
-                    >
-                      <div className="tpl-preview">
-                        <TemplatePreview templateId={template.id} dark={dark} />
-                      </div>
-                      <div className="tpl-name">{template.name}</div>
-                    </button>
-                  ))}
-                </div>
-                <div className="theme-section">
-                  配色方案
+                  主题配色
                   <span className="chip muted">
-                    {beautifyScope === "selection" && selection.nodes.length > 0
-                      ? `选中 ${selection.nodes.length} 个节点`
-                      : "整图"}
+                    {hasSelection ? `选中 ${selection.nodes.length} 个节点` : "整图"}
                   </span>
-                </div>
-                <div className="beautify-scope">
-                  <button
-                    type="button"
-                    className={`seg ${beautifyScope === "all" ? "on" : ""}`}
-                    onClick={() => setBeautifyScope("all")}
-                  >
-                    整图
-                  </button>
-                  <button
-                    type="button"
-                    className={`seg ${beautifyScope === "selection" ? "on" : ""}`}
-                    onClick={() => setBeautifyScope("selection")}
-                  >
-                    选中 {selection.nodes.length > 0 ? selection.nodes.length : ""}
-                  </button>
                 </div>
                 <div className="scheme-grid">
                   {COLOR_SCHEMES.map((scheme) => {
                     const colors = schemeColors(scheme.id, dark);
-                    const usingSelection =
-                      beautifyScope === "selection" && selection.nodes.length > 0;
-                    const active = !usingSelection && doc.colorSchemeId === scheme.id;
+                    const active = !hasSelection && doc.colorSchemeId === scheme.id;
                     return (
                       <button
                         key={scheme.id}
@@ -935,15 +909,6 @@ export function EditorView(props: EditorViewProps): JSX.Element {
                     );
                   })}
                 </div>
-                {beautifyScope === "selection" && selection.nodes.length > 0 ? (
-                  <button
-                    type="button"
-                    className="btn small"
-                    onClick={() => applyScheme(doc.colorSchemeId ?? "default", true)}
-                  >
-                    恢复跟随整图
-                  </button>
-                ) : null}
               </div>
             ) : null}
           </div>

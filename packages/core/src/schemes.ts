@@ -68,6 +68,42 @@ export const COLOR_SCHEMES: ColorScheme[] = [
     name: "绯红",
     light: { fill: "#FFF1F2", stroke: "#EF4444", text: "#4C0519", line: "#F87171" },
     dark: { fill: "#3A1219", stroke: "#F87171", text: "#FFE1E5", line: "#EF4444" }
+  },
+  {
+    id: "mint",
+    name: "薄荷",
+    light: { fill: "#E8FBF5", stroke: "#14B8A6", text: "#0B3B36", line: "#2DD4BF" },
+    dark: { fill: "#0B2F2B", stroke: "#2DD4BF", text: "#D5FBF5", line: "#14B8A6" }
+  },
+  {
+    id: "coral",
+    name: "珊瑚",
+    light: { fill: "#FFF1EE", stroke: "#FB7185", text: "#5C1020", line: "#FDA4AF" },
+    dark: { fill: "#3A121A", stroke: "#FDA4AF", text: "#FFE4E8", line: "#FB7185" }
+  },
+  {
+    id: "indigo",
+    name: "靛蓝",
+    light: { fill: "#EEF0FF", stroke: "#6366F1", text: "#1E1B4B", line: "#A5B4FC" },
+    dark: { fill: "#171A3A", stroke: "#818CF8", text: "#E4E6FF", line: "#6366F1" }
+  },
+  {
+    id: "coffee",
+    name: "咖啡",
+    light: { fill: "#F8F2EA", stroke: "#A16207", text: "#3F2A12", line: "#D6B48A" },
+    dark: { fill: "#2A2118", stroke: "#D6B48A", text: "#F5E9DA", line: "#A16207" }
+  },
+  {
+    id: "midnight",
+    name: "午夜",
+    light: { fill: "#EEF2F7", stroke: "#334155", text: "#0B1220", line: "#7C8DA6" },
+    dark: { fill: "#0F1722", stroke: "#7C8DA6", text: "#DEE7F2", line: "#334155" }
+  },
+  {
+    id: "lime",
+    name: "青柠",
+    light: { fill: "#F7FEE7", stroke: "#65A30D", text: "#1A2E05", line: "#A3E635" },
+    dark: { fill: "#1F2A08", stroke: "#A3E635", text: "#F0FDD2", line: "#65A30D" }
   }
 ];
 

@@ -446,7 +446,9 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
                 onSelectEdge(edge.id);
               }}
               onPointerDown={(event) => {
-                if (!selected) return;
+                // 悬停或选中时都可以直接在线上拖动加折点；未选中先选中，便于继续微调
+                if (!selected && !hovered) return;
+                if (!selected) onSelectEdge(edge.id);
                 startBend(event, edge, route);
               }}
               onDoubleClick={(event) => {

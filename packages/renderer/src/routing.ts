@@ -259,3 +259,231 @@ export function routeEdge(input: RouteInput): RoutedEdge {
     interior
   };
 }
+
+/* ------------------------------ 自动避障布线 ------------------------------ */
+
+/** 绕开节点时与节点保持的间距 */
+const AUTO_MARGIN = 12;
+/** 每多一个拐点追加的代价，用更少的拐点换来更直的路由 */
+const BEND_PENALTY = 26;
+/** 只考虑起止点附近这个范围内的障碍，控制网格规模 */
+const AUTO_SEARCH_PADDING = 260;
+
+export interface ObstacleRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface AutoRouteInput {
+  source: ObstacleRect;
+  target: ObstacleRect;
+  fromSide: PortSide;
+  toSide: PortSide;
+  /** 需要绕开的节点矩形（不含起止节点） */
+  obstacles: ObstacleRect[];
+}
+
+function inflateRect(rect: ObstacleRect, margin: number): ObstacleRect {
+  return {
+    x: rect.x - margin,
+    y: rect.y - margin,
+    w: rect.w + margin * 2,
+    h: rect.h + margin * 2
+  };
+}
+
+function uniqueSorted(values: number[]): number[] {
+  return Array.from(new Set(values)).sort((a, b) => a - b);
+}
+
+/** 轴对齐线段是否穿过矩形内部（贴边不算） */
+function segmentHitsRect(a: Point, b: Point, rect: ObstacleRect): boolean {
+  const minX = Math.min(a.x, b.x);
+  const maxX = Math.max(a.x, b.x);
+  const minY = Math.min(a.y, b.y);
+  const maxY = Math.max(a.y, b.y);
+  return (
+    maxX > rect.x + 0.5 &&
+    minX < rect.x + rect.w - 0.5 &&
+    maxY > rect.y + 0.5 &&
+    minY < rect.y + rect.h - 0.5
+  );
+}
+
+function pointInRect(point: Point, rect: ObstacleRect): boolean {
+  return (
+    point.x > rect.x && point.x < rect.x + rect.w && point.y > rect.y && point.y < rect.y + rect.h
+  );
+}
+
+function simplifyPath(points: Point[]): Point[] {
+  const result: Point[] = [];
+  for (const point of points) {
+    if (result.length >= 2) {
+      const previous = result[result.length - 1];
+      const beforePrevious = result[result.length - 2];
+      const collinear =
+        (Math.abs(beforePrevious.x - previous.x) < 0.01 &&
+          Math.abs(previous.x - point.x) < 0.01) ||
+        (Math.abs(beforePrevious.y - previous.y) < 0.01 &&
+          Math.abs(previous.y - point.y) < 0.01);
+      if (collinear) {
+        result[result.length - 1] = point;
+        continue;
+      }
+    }
+    result.push(point);
+  }
+  return result;
+}
+
+/**
+ * 计算一条绕开其它节点的正交路径，返回可写入 edge.waypoints 的中间点序列。
+ * 无路可走时返回空数组，调用方沿用原有自动路由。
+ */
+export function autoRouteWaypoints(input: AutoRouteInput): Point[] {
+  const start = add(anchorOf(input.source, input.fromSide), {
+    x: OUTWARD[input.fromSide].x * STUB,
+    y: OUTWARD[input.fromSide].y * STUB
+  });
+  const end = add(anchorOf(input.target, input.toSide), {
+    x: OUTWARD[input.toSide].x * STUB,
+    y: OUTWARD[input.toSide].y * STUB
+  });
+  if (Math.abs(start.x - end.x) < 0.5 && Math.abs(start.y - end.y) < 0.5) return [];
+
+  const searchMinX = Math.min(start.x, end.x) - AUTO_SEARCH_PADDING;
+  const searchMaxX = Math.max(start.x, end.x) + AUTO_SEARCH_PADDING;
+  const searchMinY = Math.min(start.y, end.y) - AUTO_SEARCH_PADDING;
+  const searchMaxY = Math.max(start.y, end.y) + AUTO_SEARCH_PADDING;
+  const blocked = input.obstacles
+    .filter(
+      (rect) =>
+        // 起止点落在矩形内（自身节点）时不能当作障碍，否则一出发就被堵死
+        !pointInRect(start, inflateRect(rect, 1)) &&
+        !pointInRect(end, inflateRect(rect, 1))
+    )
+    .filter(
+      (rect) =>
+        rect.x < searchMaxX &&
+        rect.x + rect.w > searchMinX &&
+        rect.y < searchMaxY &&
+        rect.y + rect.h > searchMinY
+    )
+    .map((rect) => inflateRect(rect, AUTO_MARGIN));
+
+  const xs = uniqueSorted([
+    searchMinX,
+    searchMaxX,
+    start.x,
+    end.x,
+    input.source.x - AUTO_MARGIN,
+    input.source.x + input.source.w + AUTO_MARGIN,
+    input.target.x - AUTO_MARGIN,
+    input.target.x + input.target.w + AUTO_MARGIN,
+    ...blocked.flatMap((rect) => [rect.x, rect.x + rect.w])
+  ]);
+  const ys = uniqueSorted([
+    searchMinY,
+    searchMaxY,
+    start.y,
+    end.y,
+    input.source.y - AUTO_MARGIN,
+    input.source.y + input.source.h + AUTO_MARGIN,
+    input.target.y - AUTO_MARGIN,
+    input.target.y + input.target.h + AUTO_MARGIN,
+    ...blocked.flatMap((rect) => [rect.y, rect.y + rect.h])
+  ]);
+
+  const rows = ys.length;
+  const indexOfValue = (list: number[], value: number): number => {
+    let best = 0;
+    let bestOffset = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < list.length; index += 1) {
+      const offset = Math.abs(list[index] - value);
+      if (offset < bestOffset) {
+        bestOffset = offset;
+        best = index;
+      }
+    }
+    return best;
+  };
+  const startI = indexOfValue(xs, start.x);
+  const startJ = indexOfValue(ys, start.y);
+  const endI = indexOfValue(xs, end.x);
+  const endJ = indexOfValue(ys, end.y);
+  const startKey = startI * rows + startJ;
+  const goalKey = endI * rows + endJ;
+
+  const gScore = new Map<number, number>([[startKey, 0]]);
+  const cameFrom = new Map<number, number>();
+  const directionOf = new Map<number, number>();
+  const open: Array<{ key: number; i: number; j: number; f: number }> = [
+    {
+      key: startKey,
+      i: startI,
+      j: startJ,
+      f: Math.abs(xs[startI] - end.x) + Math.abs(ys[startJ] - end.y)
+    }
+  ];
+  const closed = new Set<number>();
+  const steps: Array<[number, number]> = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1]
+  ];
+
+  while (open.length > 0) {
+    let bestIndex = 0;
+    for (let index = 1; index < open.length; index += 1) {
+      if (open[index].f < open[bestIndex].f) bestIndex = index;
+    }
+    const current = open.splice(bestIndex, 1)[0];
+    if (current.key === goalKey) break;
+    if (closed.has(current.key)) continue;
+    closed.add(current.key);
+    const currentG = gScore.get(current.key) ?? Number.POSITIVE_INFINITY;
+
+    for (let directionIndex = 0; directionIndex < steps.length; directionIndex += 1) {
+      const [di, dj] = steps[directionIndex];
+      const ni = current.i + di;
+      const nj = current.j + dj;
+      if (ni < 0 || nj < 0 || ni >= xs.length || nj >= rows) continue;
+      const from = { x: xs[current.i], y: ys[current.j] };
+      const to = { x: xs[ni], y: ys[nj] };
+      if (blocked.some((rect) => segmentHitsRect(from, to, rect))) continue;
+      const nextKey = ni * rows + nj;
+      if (closed.has(nextKey)) continue;
+      const previousDirection = directionOf.get(current.key);
+      const bend = previousDirection === undefined || previousDirection === directionIndex
+        ? 0
+        : BEND_PENALTY;
+      const tentative = currentG + Math.abs(to.x - from.x) + Math.abs(to.y - from.y) + bend;
+      if (tentative >= (gScore.get(nextKey) ?? Number.POSITIVE_INFINITY)) continue;
+      gScore.set(nextKey, tentative);
+      cameFrom.set(nextKey, current.key);
+      directionOf.set(nextKey, directionIndex);
+      open.push({
+        key: nextKey,
+        i: ni,
+        j: nj,
+        f: tentative + Math.abs(to.x - end.x) + Math.abs(to.y - end.y)
+      });
+    }
+  }
+
+  if (!cameFrom.has(goalKey) && goalKey !== startKey) return [];
+  const path: Point[] = [];
+  let cursor: number | undefined = goalKey;
+  while (cursor !== undefined) {
+    const i = Math.floor(cursor / rows);
+    const j = cursor % rows;
+    path.push({ x: xs[i], y: ys[j] });
+    cursor = cameFrom.get(cursor);
+  }
+  path.reverse();
+  return simplifyPath(path);
+}

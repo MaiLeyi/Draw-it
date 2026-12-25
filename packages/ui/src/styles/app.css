@@ -1600,11 +1600,11 @@ svg {
   background: var(--line-strong);
 }
 
-/* 主题弹层（外观模板 + 配色方案） */
+/* 主题弹层（配色方案即主题） */
 .theme-pop {
-  width: 320px;
-  padding: 10px;
-  gap: 6px;
+  width: 340px;
+  padding: 12px;
+  gap: 8px;
 }
 .theme-section {
   display: flex;
@@ -1614,24 +1614,41 @@ svg {
   font-weight: 600;
   color: var(--muted);
 }
-.theme-section:not(:first-child) {
-  margin-top: 4px;
-}
-.theme-pop .skin-grid {
-  gap: 6px;
-}
-.theme-pop .tpl {
-  padding: 5px;
-}
-.theme-pop .tpl-name {
-  margin-top: 5px;
-  font-size: 11px;
-}
-.theme-pop .tpl-preview {
-  height: 42px;
-}
 .theme-pop .scheme-grid {
-  max-height: 186px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-height: 320px;
+}
+.theme-pop .scheme {
+  position: relative;
+  padding: 6px 3px 5px;
+  border-radius: 10px;
+  transition:
+    transform 0.12s ease,
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.theme-pop .scheme:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(16, 24, 40, 0.12);
+}
+.theme-pop .scheme svg {
+  height: 46px;
+}
+.theme-pop .scheme.on {
+  border-color: var(--brand);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--brand) inset;
+}
+.theme-pop .scheme.on::after {
+  content: "✓";
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--brand);
 }
 .template-import {
   width: 620px;
@@ -1640,29 +1657,6 @@ svg {
   font-size: 10px;
   color: var(--faint);
   font-weight: 400;
-}
-.beautify-scope {
-  display: flex;
-  gap: 4px;
-  padding: 2px;
-  margin-bottom: 8px;
-  background: var(--panel-2);
-  border-radius: 8px;
-}
-.beautify-scope .seg {
-  flex: 1;
-  height: 26px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-}
-.beautify-scope .seg.on {
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(16, 24, 40, 0.12));
-  font-weight: 600;
 }
 .scheme-grid {
   display: grid;

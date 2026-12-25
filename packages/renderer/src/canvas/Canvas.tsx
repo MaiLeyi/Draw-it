@@ -66,7 +66,8 @@ import { EdgeLayer, type ConnectingState } from "./EdgeLayer";
 import { EntityNode } from "./EntityNode";
 import { NodeView } from "./NodeView";
 import { SelectionToolbar } from "./SelectionToolbar";
-import { nearestSide } from "../geometry";
+import { nearestSide, rectCenter } from "../geometry";
+import { autoRouteWaypoints } from "../routing";
 import { snapPosition, type SnapGuides } from "./snapping";
 import type { DNodeData, FlowNode, Selection } from "./types";
 
@@ -100,6 +101,8 @@ export interface CanvasHandle {
   editSelectedText: () => void;
   hasSelection: () => boolean;
   focusNode: (id: string) => void;
+  /** 自动调整连线：绕开节点重新布线，返回处理的连线数 */
+  autoRouteEdges: () => number;
 }
 
 const nodeTypes = { dnode: NodeView, entity: EntityNode };
@@ -732,8 +735,34 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
     [commit]
   );
 
-  const handleReconnect = useCallback(
-    (edgeId: string, end: "from" | "to", target: { nodeId: string; port: PortSide }) => {
+  /** 自动调整连线：为每条连线绕开节点重新布线，返回处理的连线数 */
+  const autoRouteEdges = useCallback((): number => {
+    if (doc.structure.edges.length === 0) return 0;
+    const rects = new Map(nodes.map((node) => [node.id, rectOfNode(node)]));
+    const updates: Array<{ id: string; waypoints: Point[] }> = [];
+    for (const edge of doc.structure.edges) {
+      const source = rects.get(edge.from.node);
+      const target = rects.get(edge.to.node);
+      if (!source || !target) continue;
+      const fromSide = edge.from.port ?? nearestSide(source, rectCenter(target));
+      const toSide = edge.to.port ?? nearestSide(target, rectCenter(source));
+      const obstacles = Array.from(rects.values());
+      const waypoints = autoRouteWaypoints({ source, target, fromSide, toSide, obstacles });
+      updates.push({ id: edge.id, waypoints });
+    }
+    if (updates.length === 0) return 0;
+    commit(
+      (draft) => {
+        for (const update of updates) {
+          setEdgeWaypoints(draft, update.id, update.waypoints);
+        }
+      },
+      { mergeKey: "auto-route" }
+    );
+    return updates.length;
+  }, [commit, doc.structure.edges, nodes]);
+
+  const handleReconnect = useCallback((edgeId: string, end: "from" | "to", target: { nodeId: string; port: PortSide }) => {
       commit((draft) => {
         if (end === "from") {
           updateEdge(draft, edgeId, { from: { node: target.nodeId, port: target.port } });
@@ -1010,10 +1039,12 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
       paste,
       editSelectedText,
       focusNode,
+      autoRouteEdges,
       hasSelection: () => selectedIds.length > 0 || Boolean(selectedEdgeId)
     }),
     [
       addShapeAtCenter,
+      autoRouteEdges,
       clearSelection,
       cutSelection,
       deleteSelection,

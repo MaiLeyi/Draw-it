@@ -5,6 +5,7 @@ import {
   deleteNodes,
   duplicateNodes,
   groupNodes,
+  renameGroup,
   setNodeText,
   setTemplate
 } from "./commands";
@@ -75,6 +76,18 @@ describe("文档会话与撤销", () => {
     expect(session.doc.structure.nodes.map((n) => n.id)).toEqual(["n2"]);
     expect(session.doc.structure.edges).toHaveLength(0);
     expect(session.doc.structure.groups[0].members).toEqual(["n2"]);
+  });
+
+  it("分组可以改名，空名称回落为默认", () => {
+    const session = new DocSession(docWithNodes());
+    session.commit((draft) => {
+      groupNodes(draft, ["n1", "n2"]);
+    });
+    const id = session.doc.structure.groups[0].id;
+    session.commit((draft) => renameGroup(draft, id, "数据层"));
+    expect(session.doc.structure.groups[0].text).toBe("数据层");
+    session.commit((draft) => renameGroup(draft, id, "   "));
+    expect(session.doc.structure.groups[0].text).toBe("分组");
   });
 
   it("换模板只改 templateId，结构与布局字节不变", () => {

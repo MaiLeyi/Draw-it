@@ -1358,6 +1358,14 @@ svg {
   outline: none;
   box-shadow: 0 1px 4px rgba(16, 24, 40, 0.14);
 }
+.group-label-editor {
+  transform: none;
+  z-index: 46;
+}
+.group-label-editor input {
+  text-align: left;
+  font-weight: 600;
+}
 
 /* 节点 */
 .dnode {

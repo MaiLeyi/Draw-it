@@ -21,11 +21,12 @@ export interface EdgeToolbarState {
 interface SelectionToolbarProps {
   hostRef: React.RefObject<HTMLDivElement | null>;
   anchor: Point;
-  mode: "edge" | "node";
+  mode: "edge" | "node" | "multi";
   edge?: EdgeToolbarState | null;
   onEdgeStyle: (patch: EdgeStylePatch) => void;
   onEditText: () => void;
   onDuplicate: () => void;
+  onCreateGroup: () => void;
   onDelete: () => void;
 }
 
@@ -193,6 +194,28 @@ export function SelectionToolbar(props: SelectionToolbarProps): JSX.Element | nu
 
           <span className="ft-divider" />
           <button type="button" className="ft-danger" title="删除连线" onClick={props.onDelete}>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" />
+            </svg>
+          </button>
+        </>
+      ) : props.mode === "multi" ? (
+        <>
+          <button type="button" title="编组（Cmd/Ctrl+G）" onClick={props.onCreateGroup}>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1" />
+              <rect x="8" y="8" width="5.5" height="5.5" rx="1" />
+              <path d="M8 5.5h2.5V8M5.5 8v2.5H8" strokeDasharray="1.5 1.5" />
+            </svg>
+          </button>
+          <button type="button" title="再制" onClick={props.onDuplicate}>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+              <path d="M10.5 3.5H4a1.5 1.5 0 0 0-1.5 1.5v6.5" />
+            </svg>
+          </button>
+          <span className="ft-divider" />
+          <button type="button" className="ft-danger" title="删除" onClick={props.onDelete}>
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
               <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" />
             </svg>

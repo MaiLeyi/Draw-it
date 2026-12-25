@@ -197,6 +197,12 @@ export function ungroup(draft: DiagramDoc, groupIds: string[]): void {
   draft.structure.groups = draft.structure.groups.filter((group) => !idSet.has(group.id));
 }
 
+export function renameGroup(draft: DiagramDoc, groupId: string, text: string): void {
+  const group = draft.structure.groups.find((item) => item.id === groupId);
+  if (!group) return;
+  group.text = text.trim() || "分组";
+}
+
 export type AlignMode = "left" | "centerX" | "right" | "top" | "centerY" | "bottom";
 
 export function alignNodes(draft: DiagramDoc, ids: string[], mode: AlignMode): void {

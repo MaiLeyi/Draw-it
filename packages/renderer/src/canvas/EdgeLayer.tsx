@@ -49,6 +49,7 @@ interface EdgeLayerProps {
   focus: { active: boolean; nodeIds: Set<string>; edgeIds: Set<string> };
   onHoverEdge: (id: string | null) => void;
   onFkMapping?: (edgeId: string) => void;
+  onEditGroup?: (groupId: string) => void;
 }
 
 interface Rect {
@@ -439,6 +440,10 @@ export function EdgeLayer(props: EdgeLayerProps): JSX.Element {
             strokeWidth={1.2}
             style={{ pointerEvents: "all", cursor: "move" }}
             onPointerDown={(event) => props.onGroupPointerDown(group.id, group.members, event)}
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              props.onEditGroup?.(group.id);
+            }}
           />
           <text
             x={group.x + 12}

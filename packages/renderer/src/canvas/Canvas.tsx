@@ -36,11 +36,14 @@ import {
   entityCardSize,
   entityNaturalKey,
   fkColumnsOf,
+  groupBounds,
+  groupNodes,
   isEntityNode,
   moveNodes,
   nodeSize,
   renameColumn,
   renameEntity,
+  renameGroup,
   schemeColors,
   setEdgeLabelPlace,
   setEdgeWaypoints,
@@ -240,6 +243,12 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [labelEditor, setLabelEditor] = useState<{
     edgeId: string;
+    value: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [groupEditor, setGroupEditor] = useState<{
+    groupId: string;
     value: string;
     x: number;
     y: number;
@@ -548,6 +557,26 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         }
       };
     }
+    if (selectedIds.length > 1) {
+      const rects = selectedIds
+        .map((id) => {
+          const node = doc.structure.nodes.find((item) => item.id === id);
+          const position = livePositions?.[id] ?? doc.layout.positions[id];
+          if (!node || !position) return null;
+          const size = nodeSize(node);
+          return { x: position.x, y: position.y, w: size.w, h: size.h };
+        })
+        .filter((rect): rect is { x: number; y: number; w: number; h: number } => Boolean(rect));
+      if (rects.length === 0) return null;
+      const left = Math.min(...rects.map((rect) => rect.x));
+      const top = Math.min(...rects.map((rect) => rect.y));
+      const right = Math.max(...rects.map((rect) => rect.x + rect.w));
+      return {
+        mode: "multi" as const,
+        edge: null,
+        anchor: { x: (left + right) / 2, y: top - 16 }
+      };
+    }
     if (selectedIds.length === 1) {
       const node = doc.structure.nodes.find((item) => item.id === selectedIds[0]);
       if (!node) return null;
@@ -835,6 +864,28 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
       window.addEventListener("pointerup", up);
     },
     [commit, rf]
+  );
+
+  const handleCreateGroup = useCallback(() => {
+    if (selectedIds.length < 2) return;
+    commit((draft) => groupNodes(draft, selectedIds));
+  }, [commit, selectedIds]);
+
+  const handleEditGroup = useCallback(
+    (groupId: string) => {
+      const bounds = groupBounds(doc).find((item) => item.id === groupId);
+      const group = doc.structure.groups.find((item) => item.id === groupId);
+      if (!bounds || !group) return;
+      const screen = rf.flowToScreenPosition({ x: bounds.x + 10, y: bounds.y + 3 });
+      const host = hostRef.current?.getBoundingClientRect();
+      setGroupEditor({
+        groupId,
+        value: group.text,
+        x: screen.x - (host?.left ?? 0),
+        y: screen.y - (host?.top ?? 0)
+      });
+    },
+    [doc, rf]
   );
 
   const handleSelectEdge = useCallback((edgeId: string | null) => {
@@ -1216,6 +1267,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
             focus={focus}
             onHoverEdge={setHoveredEdgeId}
             onFkMapping={props.onFkMapping}
+            onEditGroup={handleEditGroup}
           />
         </ViewportPortal>
       </ReactFlow>
@@ -1288,12 +1340,13 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         </button>
       </div>
 
-      {toolbarInfo && !labelEditor && !editingNodeId ? (
+      {toolbarInfo && !labelEditor && !editingNodeId && !groupEditor ? (
         <SelectionToolbar
           hostRef={hostRef}
           anchor={toolbarInfo.anchor}
           mode={toolbarInfo.mode}
           edge={toolbarInfo.edge ?? null}
+          onCreateGroup={handleCreateGroup}
           onEdgeStyle={(patch) => {
             const edge = toolbarInfo.edge;
             if (!edge) return;
@@ -1306,6 +1359,46 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
           onDuplicate={duplicateSelection}
           onDelete={deleteSelection}
         />
+      ) : null}
+
+      {groupEditor ? (
+        <div
+          className="edge-label-editor group-label-editor"
+          style={{ left: groupEditor.x, top: groupEditor.y }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <input
+            autoFocus
+            value={groupEditor.value}
+            placeholder="分组名称"
+            style={{
+              width: Math.max(
+                72,
+                [...groupEditor.value].reduce(
+                  (sum, char) => sum + (/[\u3000-\u9fff\uff00-\uffef]/.test(char) ? 14 : 8),
+                  0
+                ) + 26
+              )
+            }}
+            onChange={(event) =>
+              setGroupEditor((current) =>
+                current ? { ...current, value: event.target.value } : current
+              )
+            }
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === "Enter") {
+                commit((draft) => renameGroup(draft, groupEditor.groupId, groupEditor.value));
+                setGroupEditor(null);
+              }
+              if (event.key === "Escape") setGroupEditor(null);
+            }}
+            onBlur={() => {
+              commit((draft) => renameGroup(draft, groupEditor.groupId, groupEditor.value));
+              setGroupEditor(null);
+            }}
+          />
+        </div>
       ) : null}
 
       {labelEditor ? (

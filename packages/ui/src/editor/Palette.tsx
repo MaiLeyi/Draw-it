@@ -1,4 +1,4 @@
-import type { Kind, Preset, ShapeType } from "@drawit/core";
+import type { Kind, ShapeType } from "@drawit/core";
 import {
   IconLink,
   IconShapeDecision,
@@ -10,7 +10,6 @@ import {
 
 interface PaletteProps {
   kind: Kind;
-  preset: Preset;
   tool: "select" | "edge" | "text";
   onToolChange: (tool: "select" | "edge" | "text") => void;
   onAddShape: (type: ShapeType | "entity") => void;
@@ -30,79 +29,6 @@ const FLOW_SHAPES: ShapeItem[] = [
   { type: "text", label: "文本", icon: <IconShapeText /> }
 ];
 
-const ARCH_SHAPES: ShapeItem[] = [
-  { type: "rect", label: "模块", icon: <IconShapeRect /> },
-  { type: "round", label: "服务", icon: <IconShapeRound /> },
-  {
-    type: "database",
-    label: "存储",
-    icon: (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <ellipse cx="15" cy="6" rx="9" ry="3" />
-        <path d="M6 6v10c0 1.7 4 3 9 3s9-1.3 9-3V6" />
-        <path d="M6 11c0 1.7 4 3 9 3s9-1.3 9-3" />
-      </svg>
-    )
-  },
-  {
-    type: "gateway",
-    label: "网关",
-    icon: (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="4" y="7" width="22" height="8" rx="4" />
-        <path d="M10 11h10M17 8l3 3-3 3" />
-      </svg>
-    )
-  },
-  { type: "text", label: "注释", icon: <IconShapeText /> }
-];
-
-const DEPLOY_SHAPES: ShapeItem[] = [
-  {
-    type: "server",
-    label: "服务器",
-    icon: (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="6" y="3" width="18" height="7" rx="1.5" />
-        <rect x="6" y="12" width="18" height="7" rx="1.5" />
-        <path d="M9 6.5h.01M9 15.5h.01" />
-      </svg>
-    )
-  },
-  {
-    type: "container",
-    label: "容器",
-    icon: (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="4" y="4" width="22" height="6" rx="1.5" />
-        <rect x="4" y="12" width="22" height="6" rx="1.5" />
-        <path d="M15 4v14" />
-      </svg>
-    )
-  },
-  {
-    type: "database",
-    label: "数据库",
-    icon: (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <ellipse cx="15" cy="6" rx="9" ry="3" />
-        <path d="M6 6v10c0 1.7 4 3 9 3s9-1.3 9-3V6" />
-        <path d="M6 11c0 1.7 4 3 9 3s9-1.3 9-3" />
-      </svg>
-    )
-  },
-  {
-    type: "gateway",
-    label: "网关",
-    icon: (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="4" y="7" width="22" height="8" rx="4" />
-        <path d="M10 11h10M17 8l3 3-3 3" />
-      </svg>
-    )
-  }
-];
-
 const ENTITY_ICON = (
   <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
     <rect x="3" y="4" width="24" height="14" rx="1.5" />
@@ -111,21 +37,8 @@ const ENTITY_ICON = (
   </svg>
 );
 
-/** 按图类型给出对应的形状集合，流程图形状不会出现在部署图里，反之亦然 */
-function shapesForPreset(preset: Preset): { label: string; shapes: ShapeItem[] } {
-  switch (preset) {
-    case "deploy":
-      return { label: "部署图元", shapes: DEPLOY_SHAPES };
-    case "architecture":
-      return { label: "架构图形状", shapes: ARCH_SHAPES };
-    default:
-      return { label: "流程图形状", shapes: FLOW_SHAPES };
-  }
-}
-
 export function Palette({
   kind,
-  preset,
   tool,
   onToolChange,
   onAddShape
@@ -165,13 +78,11 @@ export function Palette({
     );
   }
 
-  const { label, shapes } = shapesForPreset(preset);
-
   return (
     <aside className="palette">
-      <div className="sec-label">{label}</div>
+      <div className="sec-label">流程图形状</div>
       <div className="shape-grid">
-        {shapes.map((shape) => (
+        {FLOW_SHAPES.map((shape) => (
           <button
             key={shape.type}
             type="button"

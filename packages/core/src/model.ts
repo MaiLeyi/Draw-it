@@ -5,13 +5,7 @@
 
 export type Kind = "generic" | "datamodel" | "tree";
 
-export type Preset =
-  | "flowchart"
-  | "architecture"
-  | "deploy"
-  | "er"
-  | "database"
-  | "mindmap";
+export type Preset = "flowchart" | "er" | "database" | "mindmap";
 
 export type PortSide = "top" | "right" | "bottom" | "left";
 
@@ -158,17 +152,7 @@ export interface DiagramDoc {
   meta?: Record<string, unknown>;
 }
 
-export const SHAPES = [
-  "rect",
-  "round",
-  "decision",
-  "pill",
-  "text",
-  "server",
-  "container",
-  "database",
-  "gateway"
-] as const;
+export const SHAPES = ["rect", "round", "decision", "pill", "text"] as const;
 export type ShapeType = (typeof SHAPES)[number];
 
 export const SHAPE_LABELS: Record<ShapeType, string> = {
@@ -176,11 +160,7 @@ export const SHAPE_LABELS: Record<ShapeType, string> = {
   round: "圆角",
   decision: "判断",
   pill: "起止",
-  text: "文本",
-  server: "服务器",
-  container: "容器",
-  database: "数据库",
-  gateway: "网关"
+  text: "文本"
 };
 
 export const DEFAULT_SIZE: Record<ShapeType, NodeSize> = {
@@ -188,11 +168,7 @@ export const DEFAULT_SIZE: Record<ShapeType, NodeSize> = {
   round: { w: 140, h: 52 },
   decision: { w: 110, h: 110 },
   pill: { w: 100, h: 44 },
-  text: { w: 120, h: 32 },
-  server: { w: 132, h: 92 },
-  container: { w: 132, h: 88 },
-  database: { w: 120, h: 96 },
-  gateway: { w: 132, h: 72 }
+  text: { w: 120, h: 32 }
 };
 
 export const SIZE_LIMITS = { minW: 60, maxW: 600, minH: 32, maxH: 600 };
@@ -204,8 +180,6 @@ export const ALIGN_THRESHOLD = 3;
 
 export const PRESET_LABELS: Record<Preset, string> = {
   flowchart: "流程图",
-  architecture: "架构图",
-  deploy: "部署图",
   er: "ER 图",
   database: "数据库图",
   mindmap: "思维导图"

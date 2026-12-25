@@ -5,27 +5,6 @@ const FILL = "var(--th-fill)";
 
 export function DocThumb({ preset, accent }: { preset: Preset; accent: string }): JSX.Element {
   switch (preset) {
-    case "architecture":
-      return (
-        <svg viewBox="0 0 132 80">
-          <rect x="8" y="8" width="116" height="64" rx="4" fill="none" stroke={LINE} strokeWidth="1.2" strokeDasharray="3 3" />
-          <rect x="18" y="18" width="34" height="18" rx="2.5" fill={FILL} stroke={accent} strokeWidth="1.4" />
-          <rect x="18" y="44" width="34" height="18" rx="2.5" fill={FILL} stroke={LINE} strokeWidth="1.4" />
-          <rect x="80" y="30" width="34" height="22" rx="2.5" fill={FILL} stroke={LINE} strokeWidth="1.4" />
-          <path d="M52 27h20v14M52 53h20V41" stroke={LINE} strokeWidth="1.3" fill="none" />
-        </svg>
-      );
-    case "deploy":
-      return (
-        <svg viewBox="0 0 132 80">
-          <rect x="12" y="12" width="108" height="26" rx="3" fill="none" stroke={LINE} strokeWidth="1.2" strokeDasharray="3 3" />
-          <rect x="20" y="18" width="20" height="14" rx="2" fill={FILL} stroke={accent} strokeWidth="1.4" />
-          <rect x="46" y="18" width="20" height="14" rx="2" fill={FILL} stroke={accent} strokeWidth="1.4" />
-          <rect x="12" y="46" width="108" height="22" rx="3" fill="none" stroke={LINE} strokeWidth="1.2" strokeDasharray="3 3" />
-          <rect x="46" y="50" width="20" height="14" rx="2" fill={FILL} stroke={LINE} strokeWidth="1.4" />
-          <path d="M30 32v14M56 32v14" stroke={LINE} strokeWidth="1.3" />
-        </svg>
-      );
     case "er":
       return (
         <svg viewBox="0 0 132 80">
@@ -96,14 +75,13 @@ export function TemplatePreview({
   );
 }
 
-export function flowThumb(variant: "flowchart" | "architecture" | "deploy"): JSX.Element {
-  const depth = variant === "architecture" ? 0.6 : 1;
+export function flowThumb(): JSX.Element {
   return (
     <svg viewBox="0 0 60 32">
-      <rect x="6" y="6" width="48" height="20" rx="3" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="3 3" opacity={depth * 0.6} />
-      <rect x="12" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2" opacity={depth} />
-      <rect x="34" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2" opacity={depth} />
-      <path d="M26 16h8" stroke="currentColor" strokeWidth="1.1" opacity={depth} />
+      <rect x="6" y="6" width="48" height="20" rx="3" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="3 3" opacity="0.6" />
+      <rect x="12" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <rect x="34" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M26 16h8" stroke="currentColor" strokeWidth="1.1" />
     </svg>
   );
 }

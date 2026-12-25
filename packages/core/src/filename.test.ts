@@ -36,6 +36,6 @@ describe("文件名处理", () => {
 
   it("默认名按类型计数", () => {
     expect(defaultTitle("flowchart", 3)).toBe("未命名流程图 3");
-    expect(defaultTitle("architecture", 0)).toBe("未命名架构图 1");
+    expect(defaultTitle("database", 0)).toBe("未命名数据库图 1");
   });
 });

@@ -53,6 +53,7 @@ import {
   snap,
   suggestFkMapping,
   uid,
+  ungroup,
   updateEdge,
   type CommitOptions,
   type DiagramDoc,
@@ -125,17 +126,7 @@ function rectOfNode(node: FlowNode) {
   };
 }
 
-const QUICK_SHAPES: ShapeType[] = [
-  "rect",
-  "round",
-  "decision",
-  "pill",
-  "text",
-  "server",
-  "container",
-  "database",
-  "gateway"
-];
+const QUICK_SHAPES: ShapeType[] = ["rect", "round", "decision", "pill", "text"];
 
 function uniqueEntityTable(doc: DiagramDoc, base = "新建表"): { schema?: string; table: string } {
   const schema = docDefaultSchema(doc);
@@ -170,41 +161,6 @@ function ShapeIcon({ type }: { type: ShapeType }): JSX.Element {
     return (
       <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
         <path d="M6 6h18M6 11h14M6 16h9" />
-      </svg>
-    );
-  }
-  if (type === "server") {
-    return (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="6" y="3" width="18" height="7" rx="1.5" />
-        <rect x="6" y="12" width="18" height="7" rx="1.5" />
-        <path d="M9 6.5h.01M9 15.5h.01" />
-      </svg>
-    );
-  }
-  if (type === "container") {
-    return (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="4" y="4" width="22" height="6" rx="1.5" />
-        <rect x="4" y="12" width="22" height="6" rx="1.5" />
-        <path d="M15 4v14" />
-      </svg>
-    );
-  }
-  if (type === "database") {
-    return (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <ellipse cx="15" cy="6" rx="9" ry="3" />
-        <path d="M6 6v10c0 1.7 4 3 9 3s9-1.3 9-3V6" />
-        <path d="M6 11c0 1.7 4 3 9 3s9-1.3 9-3" />
-      </svg>
-    );
-  }
-  if (type === "gateway") {
-    return (
-      <svg viewBox="0 0 30 22" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="4" y="7" width="22" height="8" rx="4" />
-        <path d="M10 11h10M17 8l3 3-3 3" />
       </svg>
     );
   }
@@ -832,6 +788,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         if (memberSet.has(node.id)) startPositions.set(node.id, { ...node.position });
       }
       let latest: Record<string, Point> = {};
+      let moved = false;
 
       const move = (nativeEvent: PointerEvent) => {
         const flow = rf.screenToFlowPosition({
@@ -840,6 +797,7 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
         });
         const dx = Math.round(flow.x - start.x);
         const dy = Math.round(flow.y - start.y);
+        if (dx !== 0 || dy !== 0) moved = true;
         latest = {};
         for (const [nodeId, position] of startPositions) {
           latest[nodeId] = { x: position.x + dx, y: position.y + dy };
@@ -855,9 +813,15 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
       const up = () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
-        if (Object.keys(latest).length > 0) {
+        if (moved) {
           commit((draft) => moveNodes(draft, latest, { pin: true }));
+          return;
         }
+        // 单击分组框（没有拖动）= 选中组内全部成员，方便继续编组/取消分组
+        setSelectedEdgeId(null);
+        setNodes((previous) =>
+          previous.map((node) => ({ ...node, selected: memberSet.has(node.id) }))
+        );
       };
 
       window.addEventListener("pointermove", move);
@@ -870,6 +834,19 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
     if (selectedIds.length < 2) return;
     commit((draft) => groupNodes(draft, selectedIds));
   }, [commit, selectedIds]);
+
+  const selectedGroupIds = useMemo(
+    () =>
+      doc.structure.groups
+        .filter((group) => group.members.some((member) => selectedIds.includes(member)))
+        .map((group) => group.id),
+    [doc.structure.groups, selectedIds]
+  );
+
+  const handleUngroup = useCallback(() => {
+    if (selectedGroupIds.length === 0) return;
+    commit((draft) => ungroup(draft, selectedGroupIds));
+  }, [commit, selectedGroupIds]);
 
   const handleEditGroup = useCallback(
     (groupId: string) => {
@@ -1347,6 +1324,8 @@ function CanvasInner(props: CanvasInnerProps): JSX.Element {
           mode={toolbarInfo.mode}
           edge={toolbarInfo.edge ?? null}
           onCreateGroup={handleCreateGroup}
+          inGroup={selectedGroupIds.length > 0}
+          onUngroup={handleUngroup}
           onEdgeStyle={(patch) => {
             const edge = toolbarInfo.edge;
             if (!edge) return;

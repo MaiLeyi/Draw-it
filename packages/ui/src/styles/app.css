@@ -1462,42 +1462,6 @@ svg {
   text-align: center;
 }
 
-/* 部署图元 */
-.dnode-server,
-.dnode-container,
-.dnode-database,
-.dnode-gateway {
-  padding-top: 16px;
-}
-.dnode-badge {
-  position: absolute;
-  left: 8px;
-  top: 6px;
-  display: flex;
-  color: var(--node-border);
-  opacity: 0.9;
-  pointer-events: none;
-}
-.dnode-badge svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.dnode-container {
-  border-radius: 10px;
-  border-style: dashed;
-}
-.dnode-database {
-  border-radius: 22px / 12px;
-}
-.dnode-gateway {
-  border-radius: 999px;
-}
-
 /* 连接后快捷新建：图标 + 名称卡片 */
 .quick-add {
   position: absolute;

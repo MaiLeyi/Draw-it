@@ -48,7 +48,7 @@ interface DiagramDoc {
   id: string;              // uuid，文档级标识，重命名不变
   title: string;           // 与文件名同步
   kind: 'generic' | 'datamodel' | 'tree';
-  preset: 'flowchart' | 'architecture' | 'deploy' | 'er' | 'database' | 'mindmap';
+  preset: 'flowchart' | 'er' | 'database' | 'mindmap';
   templateId: string;        // 外观模板 id，只存 id 不存颜色
   contentTemplateId?: string; // 内容模板 id，仅作来源溯源，无运行时依赖
   createdAt: string;

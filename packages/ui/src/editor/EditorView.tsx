@@ -914,7 +914,6 @@ export function EditorView(props: EditorViewProps): JSX.Element {
       <div className="editor">
         <Palette
           kind={doc.kind}
-          preset={doc.preset}
           tool={tool}
           onToolChange={setTool}
           onAddShape={(type) => {

@@ -115,7 +115,7 @@ export const diagramDocSchema = z
     id: z.string().min(1),
     title: z.string(),
     kind: z.enum(["generic", "datamodel", "tree"]),
-    preset: z.enum(["flowchart", "architecture", "deploy", "er", "database", "mindmap"]),
+    preset: z.enum(["flowchart", "er", "database", "mindmap"]),
     templateId: z.string().min(1),
     contentTemplateId: z.string().optional(),
     createdAt: z.string().min(1),

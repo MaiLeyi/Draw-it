@@ -54,13 +54,7 @@ export function TemplateImportDialog({
               className="starter"
               onClick={() => onApply(template)}
             >
-              {flowThumb(
-                template.preset === "architecture"
-                  ? "architecture"
-                  : template.preset === "deploy"
-                    ? "deploy"
-                    : "flowchart"
-              )}
+              {flowThumb()}
               {template.name}
               <span className="starter-meta">{PRESET_LABELS[template.preset]}</span>
             </button>

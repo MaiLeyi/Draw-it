@@ -27,6 +27,8 @@ interface SelectionToolbarProps {
   onEditText: () => void;
   onDuplicate: () => void;
   onCreateGroup: () => void;
+  inGroup: boolean;
+  onUngroup: () => void;
   onDelete: () => void;
 }
 
@@ -208,6 +210,15 @@ export function SelectionToolbar(props: SelectionToolbarProps): JSX.Element | nu
               <path d="M8 5.5h2.5V8M5.5 8v2.5H8" strokeDasharray="1.5 1.5" />
             </svg>
           </button>
+          {props.inGroup ? (
+            <button type="button" title="取消分组（Cmd/Ctrl+Shift+G）" onClick={props.onUngroup}>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+                <rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1" strokeDasharray="2 1.5" />
+                <rect x="8" y="8" width="5.5" height="5.5" rx="1" strokeDasharray="2 1.5" />
+                <path d="M11 4.5 8 7.5" />
+              </svg>
+            </button>
+          ) : null}
           <button type="button" title="再制" onClick={props.onDuplicate}>
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
               <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />

@@ -28,8 +28,6 @@ interface KindOption {
 
 const KIND_OPTIONS: KindOption[] = [
   { preset: "flowchart", kind: "generic", name: "流程图", desc: "步骤、分支与审批", enabled: true },
-  { preset: "architecture", kind: "generic", name: "架构图", desc: "模块与依赖关系", enabled: true },
-  { preset: "deploy", kind: "generic", name: "部署图", desc: "节点与环境拓扑", enabled: true },
   { preset: "database", kind: "datamodel", name: "数据库图", desc: "表结构、索引与表选项", enabled: true },
   { preset: "mindmap", kind: "tree", name: "思维导图", desc: "发散与层级梳理（后续开放）", enabled: false }
 ];

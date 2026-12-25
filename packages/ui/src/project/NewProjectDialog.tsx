@@ -55,7 +55,7 @@ export function NewProjectDialog(props: NewProjectDialogProps): JSX.Element {
           className="name-input"
           autoFocus
           value={name}
-          placeholder="例如：产品架构图"
+          placeholder="例如：产品流程图"
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") void submit();

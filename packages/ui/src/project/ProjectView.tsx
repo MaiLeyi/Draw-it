@@ -338,7 +338,7 @@ export function ProjectView(props: ProjectViewProps): JSX.Element {
             {docs.length === 0 ? (
               <div className="empty-state">
                 <h3>这里还没有文件</h3>
-                <p>新建一张流程图或架构图，内容会以普通 JSON 文件保存在当前文件夹里。</p>
+                <p>新建一张流程图，内容会以普通 JSON 文件保存在当前文件夹里。</p>
                 <button
                   type="button"
                   className="btn primary"
